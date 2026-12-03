@@ -189,21 +189,12 @@ fun LayoutEditorScreen(
         if (onNavigateBack != null) {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = preset.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = preset.category.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = preset.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 },
                 windowInsets = WindowInsets(0),
                 navigationIcon = {

@@ -26,6 +26,9 @@ interface OverPadDao {
     @Query("DELETE FROM presets WHERE id = :id AND isBuiltIn = 0")
     suspend fun deleteCustomPreset(id: String)
 
+    @Query("DELETE FROM presets WHERE id IN (:ids)")
+    suspend fun deletePresetsByIds(ids: List<String>)
+
     @Query("SELECT * FROM app_bindings ORDER BY appLabel ASC")
     fun observeAllBindings(): Flow<List<AppBindingEntity>>
 
