@@ -1,0 +1,166 @@
+{
+  "formatVersion": 1,
+  "exportedAtEpochMs": 1796297771633,
+  "presets": [
+    {
+      "id": "preset_fps_pro",
+      "name": "FPS Pro (Touch-Aim)",
+      "description": "Left stick movement, mouse-like right-side look swipe, and LT/RT hold+swipe aim.",
+      "category": "FPS",
+      "isBuiltIn": true,
+      "opacity": 0.7,
+      "gridRows": 26,
+      "snapToGrid": true,
+      "leftMoveZoneEnabled": true,
+      "fpsRightZoneEnabled": true,
+      "fpsLookSensitivity": 5.0,
+      "triggerDragAimEnabled": true,
+      "invertRightY": false,
+      "controls": [
+        {
+          "type": "LEFT_STICK",
+          "xFraction": 0.14,
+          "yFraction": 0.7,
+          "scale": 1.0,
+          "visible": false,
+          "toggleable": false
+        },
+        {
+          "type": "RIGHT_STICK",
+          "xFraction": 0.84,
+          "yFraction": 0.75,
+          "scale": 1.0,
+          "visible": false,
+          "toggleable": false
+        },
+        {
+          "type": "DPAD",
+          "xFraction": 0.068965524,
+          "yFraction": 0.26923075,
+          "scale": 0.8,
+          "visible": true,
+          "toggleable": false
+        },
+        {
+          "type": "TRIGGER_LT",
+          "xFraction": 0.93103445,
+          "yFraction": 0.8846154,
+          "scale": 1.1,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": true
+        },
+        {
+          "type": "TRIGGER_RT",
+          "xFraction": 0.8275862,
+          "yFraction": 0.7307693,
+          "scale": 1.5,
+          "visible": true,
+          "shape": "PILL",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_LB",
+          "xFraction": 0.068965524,
+          "yFraction": 0.07692307,
+          "scale": 0.85,
+          "visible": true,
+          "shape": "PILL",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_RB",
+          "xFraction": 0.93103445,
+          "yFraction": 0.07692307,
+          "scale": 0.85,
+          "visible": true,
+          "shape": "PILL",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_A",
+          "xFraction": 0.9137931,
+          "yFraction": 0.53846157,
+          "scale": 1.1,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_B",
+          "xFraction": 0.94827586,
+          "yFraction": 0.38461536,
+          "scale": 1.1,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_X",
+          "xFraction": 0.8448276,
+          "yFraction": 0.46153846,
+          "scale": 1.1,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_Y",
+          "xFraction": 0.87931037,
+          "yFraction": 0.3076923,
+          "scale": 1.1,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_L3",
+          "xFraction": 0.068965524,
+          "yFraction": 0.8846154,
+          "scale": 1.1,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_R3",
+          "xFraction": 0.7241379,
+          "yFraction": 0.8846154,
+          "scale": 1.1,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_BACK",
+          "xFraction": 0.43103448,
+          "yFraction": 0.8846154,
+          "scale": 0.65000004,
+          "visible": true,
+          "shape": "PILL",
+          "toggleable": false
+        },
+        {
+          "type": "BUTTON_START",
+          "xFraction": 0.5689655,
+          "yFraction": 0.8846154,
+          "scale": 0.65000004,
+          "visible": true,
+          "shape": "PILL",
+          "toggleable": false
+        },
+        {
+          "type": "SETTINGS",
+          "xFraction": 0.5,
+          "yFraction": 0.8846154,
+          "scale": 0.90000004,
+          "visible": true,
+          "shape": "CIRCLE",
+          "toggleable": false
+        }
+      ]
+    }
+  ],
+  "bindings": [],
+  "defaultPresetId": "preset_fps_pro"
+}

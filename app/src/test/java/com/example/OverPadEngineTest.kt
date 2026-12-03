@@ -23,13 +23,20 @@ class OverPadEngineTest {
 
     @Test
     fun defaultPresets_includeFpsAndSelectiveVisibility() {
+        assertEquals(
+            listOf(DefaultPresets.ID_FPS_PRO, DefaultPresets.ID_CONSOLE_FULL),
+            DefaultPresets.all.map { it.id }
+        )
+
         val fps = DefaultPresets.fpsPro()
-        assertEquals("FPS Pro (Touch-Aim)", fps.name)
+        assertEquals("FPS", fps.name)
+        assertEquals("", fps.description)
         assertTrue(fps.leftMoveZoneEnabled)
         assertTrue(fps.fpsRightZoneEnabled)
         assertTrue(fps.triggerDragAimEnabled)
         assertEquals(5.0f, fps.fpsLookSensitivity, 0.001f)
-        assertEquals(0.78f, fps.opacity, 0.001f)
+        assertEquals(0.7f, fps.opacity, 0.001f)
+        assertEquals(26, fps.gridRows)
         assertFalse(fps.placementFor(ControlType.LEFT_STICK).visible)
         assertFalse(fps.placementFor(ControlType.RIGHT_STICK).visible)
         assertTrue(fps.placementFor(ControlType.DPAD).visible)
@@ -38,24 +45,23 @@ class OverPadEngineTest {
         assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.TRIGGER_LT).shape)
         assertTrue(fps.placementFor(ControlType.TRIGGER_RT).visible)
         assertEquals(1.5f, fps.placementFor(ControlType.TRIGGER_RT).scale, 0.001f)
-        assertEquals(ButtonShape.PILL, fps.placementFor(ControlType.BUTTON_A).shape)
-        assertEquals(ButtonShape.PILL, fps.placementFor(ControlType.SETTINGS).shape)
+        assertEquals(ButtonShape.PILL, fps.placementFor(ControlType.TRIGGER_RT).shape)
+        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.BUTTON_A).shape)
+        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.SETTINGS).shape)
 
-        val retro = DefaultPresets.retro2D()
-        assertFalse(retro.placementFor(ControlType.LEFT_STICK).visible)
-        assertFalse(retro.placementFor(ControlType.RIGHT_STICK).visible)
-        assertTrue(retro.placementFor(ControlType.DPAD).visible)
-        assertTrue(retro.placementFor(ControlType.SETTINGS).visible)
+        val xbox = DefaultPresets.consoleFull()
+        assertEquals("XBOX", xbox.name)
+        assertEquals("", xbox.description)
+        assertEquals(GridSnapper.DEFAULT_GRID_ROWS, xbox.gridRows)
+        assertEquals(5.0f, xbox.fpsLookSensitivity, 0.001f)
+        xbox.controls.forEach { placement ->
+            assertTrue(placement.visible)
+            assertEquals(1.0f, placement.scale, 0.0001f)
+        }
 
         DefaultPresets.all.forEach { preset ->
-            assertEquals(GridSnapper.DEFAULT_GRID_ROWS, preset.gridRows)
             preset.controls.forEach { placement ->
                 assertTrue(placement.scale in 0.5f..1.8f)
-            }
-        }
-        listOf(DefaultPresets.consoleFull(), DefaultPresets.actionArena(), retro).forEach { preset ->
-            preset.controls.forEach { placement ->
-                assertEquals(1.0f, placement.scale, 0.0001f)
             }
         }
     }
@@ -567,7 +573,7 @@ class OverPadEngineTest {
                     )
                 )
             }
-        val builtInPreset = DefaultPresets.retro2D()
+        val builtInPreset = DefaultPresets.consoleFull()
         val bindings = listOf(
             AppPresetBinding(
                 packageName = "com.example.game",

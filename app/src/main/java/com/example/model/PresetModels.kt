@@ -5,8 +5,8 @@ import com.squareup.moshi.JsonClass
 import kotlin.math.roundToInt
 
 enum class PresetCategory(val label: String) {
-    FPS("FPS Touch-Aim"),
-    CONSOLE("Console Full Pad"),
+    FPS("FPS"),
+    CONSOLE("XBOX"),
     ACTION("Action / Arena"),
     RETRO("Retro 2D"),
     CUSTOM("Custom")
