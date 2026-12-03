@@ -31,14 +31,22 @@ class OverPadRepository(
             dao.upsertPresets(missingDefaults.map { it.toEntity() })
         }
         val currentRevision = preferences.getBuiltInFpsProRevision()
-        if (currentRevision < CURRENT_FPS_PRO_REVISION) {
+        if (currentRevision < 2) {
             dao.upsertPreset(DefaultPresets.fpsPro().toEntity())
+        }
+        if (currentRevision < CURRENT_FPS_PRO_REVISION) {
+            val updatedBuiltIns = dao.getAllPresetsOnce()
+                .filter { it.isBuiltIn }
+                .map { it.copy(fpsLookSensitivity = com.example.xinput.TouchMouseLookFilter.DEFAULT_SENSITIVITY) }
+            if (updatedBuiltIns.isNotEmpty()) {
+                dao.upsertPresets(updatedBuiltIns)
+            }
             preferences.setBuiltInFpsProRevision(CURRENT_FPS_PRO_REVISION)
         }
     }
 
     private companion object {
-        const val CURRENT_FPS_PRO_REVISION = 2
+        const val CURRENT_FPS_PRO_REVISION = 3
     }
 
     suspend fun savePreset(preset: ControllerPreset) {

@@ -26,7 +26,7 @@ object DefaultPresets {
         snapToGrid = true,
         leftMoveZoneEnabled = true,
         fpsRightZoneEnabled = true,
-        fpsLookSensitivity = 4.0f,
+        fpsLookSensitivity = 5.0f,
         triggerDragAimEnabled = true,
         invertRightY = false,
         controls = listOf(
@@ -59,7 +59,7 @@ object DefaultPresets {
         gridRows = GridSnapper.DEFAULT_GRID_ROWS,
         snapToGrid = true,
         fpsRightZoneEnabled = false,
-        fpsLookSensitivity = 2.25f,
+        fpsLookSensitivity = 5.0f,
         triggerDragAimEnabled = true,
         controls = listOf(
             ControlPlacement(ControlType.LEFT_STICK, 0.14f, 0.50f, scale = 1.0f, visible = true),
@@ -91,7 +91,7 @@ object DefaultPresets {
         gridRows = GridSnapper.DEFAULT_GRID_ROWS,
         snapToGrid = true,
         fpsRightZoneEnabled = false,
-        fpsLookSensitivity = 2.40f,
+        fpsLookSensitivity = 5.0f,
         triggerDragAimEnabled = true,
         controls = listOf(
             ControlPlacement(ControlType.LEFT_STICK, 0.14f, 0.65f, scale = 1.0f, visible = true),
@@ -122,7 +122,7 @@ object DefaultPresets {
         opacity = 0.85f,
         gridRows = GridSnapper.DEFAULT_GRID_ROWS,
         snapToGrid = true,
-        fpsLookSensitivity = 2.40f,
+        fpsLookSensitivity = 5.0f,
         triggerDragAimEnabled = true,
         controls = listOf(
             ControlPlacement(ControlType.LEFT_STICK, 0.16f, 0.45f, scale = 1.0f, visible = false),
