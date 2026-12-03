@@ -610,17 +610,14 @@ internal fun TouchAimPanel(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExpressiveSectionGroupHeader(title = "Aim Calibration")
 
-                val clampedSensitivity = preset.fpsLookSensitivity.coerceIn(
-                    TouchMouseLookFilter.MIN_SENSITIVITY,
-                    TouchMouseLookFilter.MAX_SENSITIVITY
-                )
+                val clampedSensitivity = TouchMouseLookFilter.snapSensitivity(preset.fpsLookSensitivity)
                 ExpressiveGroupedStack {
                     item(isFirst = true, isLast = false) {
                         ExpressiveSliderItem(
                             icon = Icons.Default.Tune,
                             title = "Look Sensitivity",
-                            subtitle = "Camera turn speed for swipe aiming",
-                            valueText = "${"%.2f".format(clampedSensitivity)}×",
+                            subtitle = "Perceptual 1–10 look speed (5 default)",
+                            valueText = TouchMouseLookFilter.formatSensitivityLabel(clampedSensitivity),
                             value = clampedSensitivity,
                             valueRange = TouchMouseLookFilter.MIN_SENSITIVITY..TouchMouseLookFilter.MAX_SENSITIVITY,
                             steps = TouchMouseLookFilter.SENSITIVITY_STEPS,

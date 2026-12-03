@@ -28,7 +28,7 @@ class OverPadEngineTest {
         assertTrue(fps.leftMoveZoneEnabled)
         assertTrue(fps.fpsRightZoneEnabled)
         assertTrue(fps.triggerDragAimEnabled)
-        assertEquals(4.0f, fps.fpsLookSensitivity, 0.001f)
+        assertEquals(5.0f, fps.fpsLookSensitivity, 0.001f)
         assertEquals(0.78f, fps.opacity, 0.001f)
         assertFalse(fps.placementFor(ControlType.LEFT_STICK).visible)
         assertFalse(fps.placementFor(ControlType.RIGHT_STICK).visible)
@@ -284,26 +284,41 @@ class OverPadEngineTest {
         val console = DefaultPresets.consoleFull()
         assertTrue(fps.triggerDragAimEnabled)
         assertTrue(console.triggerDragAimEnabled)
-        assertTrue(fps.fpsLookSensitivity in com.example.xinput.TouchMouseLookFilter.MIN_SENSITIVITY..com.example.xinput.TouchMouseLookFilter.MAX_SENSITIVITY)
-        assertTrue(console.fpsLookSensitivity in com.example.xinput.TouchMouseLookFilter.MIN_SENSITIVITY..com.example.xinput.TouchMouseLookFilter.MAX_SENSITIVITY)
+        assertEquals(5.0f, com.example.xinput.TouchMouseLookFilter.DEFAULT_SENSITIVITY, 0.0001f)
+        assertEquals(5.0f, fps.fpsLookSensitivity, 0.0001f)
+        assertEquals(5.0f, console.fpsLookSensitivity, 0.0001f)
+
+        // 0. Perceptual 1-10 scale calibration:
+        //    - Step 3 matches legacy 6.0x threshold (21.3 / 6.0 = 3.55 dp)
+        //    - Each +1 step boosts perceptual turn speed by 25% (fullStickDp scales by 1 / 1.25)
+        assertEquals(
+            21.3f / 6.0f,
+            com.example.xinput.TouchMouseLookFilter.fullStickDp(3.0f),
+            0.0001f
+        )
+        for (level in 1..9) {
+            val slowerDp = com.example.xinput.TouchMouseLookFilter.fullStickDp(level.toFloat())
+            val fasterDp = com.example.xinput.TouchMouseLookFilter.fullStickDp((level + 1).toFloat())
+            assertEquals(1.25f, slowerDp / fasterDp, 0.0001f)
+        }
 
         // 1. Sub-threshold settle stays exact zero, and uneven sub-frame bursts + 0-delta multi-touch
         //    events produce the exact same VSync output without timestamp-jitter chop
         val zeroFilter = com.example.xinput.TouchMouseLookFilter()
         zeroFilter.onPointerDown(1000L)
-        val (zx, zy) = zeroFilter.onPointerMove(0.004f, -0.004f, 1016L, sensitivity = 2.5f)
+        val (zx, zy) = zeroFilter.onPointerMove(0.004f, -0.004f, 1016L, sensitivity = 5.0f)
         assertEquals(0f, zx, 0.0001f)
         assertEquals(0f, zy, 0.0001f)
 
         val steadyFilter = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-        steadyFilter.accumulateDelta(1.4f, 0f, sensitivity = 2.5f)
-        val steadyOut = steadyFilter.stepFrame(16.67f, sensitivity = 2.5f, antiDeadzone = 0.14f)!!
+        steadyFilter.accumulateDelta(1.4f, 0f, sensitivity = 3.0f)
+        val steadyOut = steadyFilter.stepFrame(16.67f, sensitivity = 3.0f, antiDeadzone = 0.14f)!!
 
         val burstyFilter = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-        burstyFilter.accumulateDelta(1.1f, 0f, sensitivity = 2.5f)
-        burstyFilter.accumulateDelta(0f, 0f, sensitivity = 2.5f) // 0-delta multi-touch event must not drop output
-        burstyFilter.accumulateDelta(0.3f, 0f, sensitivity = 2.5f)
-        val burstyOut = burstyFilter.stepFrame(16.67f, sensitivity = 2.5f, antiDeadzone = 0.14f)!!
+        burstyFilter.accumulateDelta(1.1f, 0f, sensitivity = 3.0f)
+        burstyFilter.accumulateDelta(0f, 0f, sensitivity = 3.0f) // 0-delta multi-touch event must not drop output
+        burstyFilter.accumulateDelta(0.3f, 0f, sensitivity = 3.0f)
+        val burstyOut = burstyFilter.stepFrame(16.67f, sensitivity = 3.0f, antiDeadzone = 0.14f)!!
         assertEquals(steadyOut.first, burstyOut.first, 0.0001f)
         assertEquals(steadyOut.second, burstyOut.second, 0.0001f)
 
@@ -313,18 +328,18 @@ class OverPadEngineTest {
 
         var out60 = 0f to 0f
         for (frame in 1..8) {
-            filter60.accumulateDelta(1.4f, 0f, sensitivity = 2.5f)
-            out60 = filter60.stepFrame(16f, sensitivity = 2.5f, antiDeadzone = 0.14f)!!
+            filter60.accumulateDelta(1.4f, 0f, sensitivity = 3.0f)
+            out60 = filter60.stepFrame(16f, sensitivity = 3.0f, antiDeadzone = 0.14f)!!
         }
         var out120 = 0f to 0f
         for (frame in 1..16) {
-            filter120.accumulateDelta(0.7f, 0f, sensitivity = 2.5f)
-            out120 = filter120.stepFrame(8f, sensitivity = 2.5f, antiDeadzone = 0.14f)!!
+            filter120.accumulateDelta(0.7f, 0f, sensitivity = 3.0f)
+            out120 = filter120.stepFrame(8f, sensitivity = 3.0f, antiDeadzone = 0.14f)!!
         }
         assertEquals(out60.first, out120.first, 0.025f)
         assertEquals(0f, out60.second, 0.001f)
 
-        // 3. Sensitivity clamps to [1.0x, 6.0x]
+        // 3. Sensitivity clamps to [1, 10]
         val belowMin = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
             .onPointerMove(1.4f, 0f, 16L, sensitivity = 0.2f, antiDeadzone = 0.14f)
         val atMin = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
@@ -332,24 +347,24 @@ class OverPadEngineTest {
         assertEquals(atMin.first, belowMin.first, 0.001f)
 
         val aboveMax = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-            .onPointerMove(1.4f, 0f, 16L, sensitivity = 8.0f, antiDeadzone = 0.14f)
+            .onPointerMove(1.4f, 0f, 16L, sensitivity = 12.5f, antiDeadzone = 0.14f)
         val atMax = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-            .onPointerMove(1.4f, 0f, 16L, sensitivity = 6.0f, antiDeadzone = 0.14f)
+            .onPointerMove(1.4f, 0f, 16L, sensitivity = 10.0f, antiDeadzone = 0.14f)
         assertEquals(atMax.first, aboveMax.first, 0.001f)
         assertTrue(atMax.first > atMin.first)
 
         // 4. Vertical pitch gain gives responsive up/down look compared to equal horizontal motion
         val horizOnly = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-            .onPointerMove(1.2f, 0f, 16L, sensitivity = 2.5f, antiDeadzone = 0.14f)
+            .onPointerMove(1.2f, 0f, 16L, sensitivity = 3.0f, antiDeadzone = 0.14f)
         val vertOnly = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-            .onPointerMove(0f, 1.2f, 16L, sensitivity = 2.5f, antiDeadzone = 0.14f)
+            .onPointerMove(0f, 1.2f, 16L, sensitivity = 3.0f, antiDeadzone = 0.14f)
         assertTrue("Vertical look (${vertOnly.second}) should be boosted over horizontal (${horizOnly.first})",
             kotlin.math.abs(vertOnly.second) > kotlin.math.abs(horizOnly.first))
 
         // 5. Fast flick saturates smoothly to max deflection in diagonal direction
         val flickFilter = com.example.xinput.TouchMouseLookFilter()
         flickFilter.onPointerDown(0L)
-        val (fx, fy) = flickFilter.onPointerMove(18f, -18f, 16L, sensitivity = 4.0f, antiDeadzone = 0.14f)
+        val (fx, fy) = flickFilter.onPointerMove(18f, -18f, 16L, sensitivity = 5.0f, antiDeadzone = 0.14f)
         assertTrue(fx > 0.50f)
         assertTrue(fy < -0.75f)
         assertTrue(kotlin.math.hypot(fx, fy) > 0.99f)
@@ -357,16 +372,16 @@ class OverPadEngineTest {
         // 6. VSync spring decay glides anchor back to exact zero cleanly and then stops emitting
         var settledToZero = false
         for (step in 1..25) {
-            val decayed = flickFilter.stepFrame(16.67f, sensitivity = 4.0f, antiDeadzone = 0.14f)
+            val decayed = flickFilter.stepFrame(16.67f, sensitivity = 5.0f, antiDeadzone = 0.14f)
             if (decayed != null && decayed.first == 0f && decayed.second == 0f) {
                 settledToZero = true
                 break
             }
         }
         assertTrue(settledToZero)
-        assertEquals(null, flickFilter.stepFrame(16.67f, sensitivity = 4.0f))
+        assertEquals(null, flickFilter.stepFrame(16.67f, sensitivity = 5.0f))
 
-        // 7. Smooth anti-deadzone ramp + crisp linear response at sensitivity 4.0
+        // 7. Smooth anti-deadzone ramp, step-3 (= legacy 6.0x) pan, and default step-5 responsiveness
         fun steadyOutputForSpeed(dpPerSec: Float, sensitivity: Float): Float {
             val f = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
             val stepDp = dpPerSec * 0.016f
@@ -377,21 +392,23 @@ class OverPadEngineTest {
             }
             return out
         }
-        val creep = steadyOutputForSpeed(6f, sensitivity = 2.5f)
-        val slowAim = steadyOutputForSpeed(45f, sensitivity = 2.5f)
-        val normalPanAt4 = steadyOutputForSpeed(120f, sensitivity = 4.0f)
+        val creep = steadyOutputForSpeed(4f, sensitivity = 1.0f)
+        val slowAim = steadyOutputForSpeed(45f, sensitivity = 3.0f)
+        val normalPanAt3 = steadyOutputForSpeed(120f, sensitivity = 3.0f)
+        val normalPanAt5 = steadyOutputForSpeed(120f, sensitivity = 5.0f)
         assertTrue("Micro creep ($creep) should ramp smoothly from zero instead of jumping straight to 0.14", creep in 0.02f..0.139f)
-        assertTrue("Slow aim ($slowAim) should clear deadzone smoothly", slowAim in 0.16f..0.40f)
-        assertTrue("Normal thumb pan at 4.0x ($normalPanAt4) should feel crisp and responsive", normalPanAt4 > 0.55f)
+        assertTrue("Slow aim ($slowAim) should clear deadzone smoothly", slowAim in 0.25f..0.60f)
+        assertTrue("Normal thumb pan at step 3 (= legacy 6.0x) ($normalPanAt3) should be crisp", normalPanAt3 > 0.70f)
+        assertTrue("Default step 5 ($normalPanAt5) should be faster than step 3 ($normalPanAt3)", normalPanAt5 >= normalPanAt3)
 
         // 8. Direction reversal snaps cleanly past zero on the first opposing swipe
         val reversalFilter = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
         for (i in 1..4) {
-            reversalFilter.accumulateDelta(6.4f, 0f, sensitivity = 4.0f)
-            reversalFilter.stepFrame(16f, sensitivity = 4.0f, antiDeadzone = 0.14f)
+            reversalFilter.accumulateDelta(6.4f, 0f, sensitivity = 5.0f)
+            reversalFilter.stepFrame(16f, sensitivity = 5.0f, antiDeadzone = 0.14f)
         }
-        reversalFilter.accumulateDelta(-6.4f, 0f, sensitivity = 4.0f)
-        val (revX, _) = reversalFilter.stepFrame(16f, sensitivity = 4.0f, antiDeadzone = 0.14f)!!
+        reversalFilter.accumulateDelta(-6.4f, 0f, sensitivity = 5.0f)
+        val (revX, _) = reversalFilter.stepFrame(16f, sensitivity = 5.0f, antiDeadzone = 0.14f)!!
         assertTrue("Immediate reversal should turn negative on first opposing swipe ($revX)", revX < -0.25f)
     }
 
@@ -603,11 +620,13 @@ class OverPadEngineTest {
         assertEquals(0.15f, GridSnapper.snapOpacity(0.05f), 0.0001f)
         assertEquals(1.00f, GridSnapper.snapOpacity(1.20f), 0.0001f)
 
-        assertEquals(2.60f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(2.58f), 0.0001f)
-        assertEquals(1.20f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(1.20f), 0.0001f)
-        assertEquals(1.00f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(0.40f), 0.0001f)
-        assertEquals(5.50f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(5.50f), 0.0001f)
-        assertEquals(6.00f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(7.50f), 0.0001f)
+        assertEquals(3.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(2.58f), 0.0001f)
+        assertEquals(1.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(0.40f), 0.0001f)
+        assertEquals(5.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(5.0f), 0.0001f)
+        assertEquals(7.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(7.40f), 0.0001f)
+        assertEquals(10.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(12.50f), 0.0001f)
+        assertEquals("5 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(5.0f))
+        assertEquals("3 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(2.58f))
 
         assertEquals(0.14f, com.example.xinput.TouchMouseLookFilter.snapAntiDeadzone(0.149f), 0.0001f)
         assertEquals(0.00f, com.example.xinput.TouchMouseLookFilter.snapAntiDeadzone(-0.10f), 0.0001f)

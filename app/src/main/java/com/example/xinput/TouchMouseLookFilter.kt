@@ -2,20 +2,16 @@ package com.example.xinput
 
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Translates touchscreen swipe deltas (`dp`) into smooth, frame-rate-independent,
  * mobile-shooter Right Thumbstick (RX, RY) output using a VSync-paced spring anchor.
  *
- * Why this stays smooth with minimal intervention:
- * 1. No `dx / dt` division on touch timestamps: raw `dp` deltas accumulate directly into a
- *    trailing virtual stick offset, eliminating touch-IC timing jitter, 0-delta multi-touch
- *    artifacts, and attack/glide mode switching.
- * 2. Display-locked exponential relaxation (`stepFrame` via `withFrameNanos`) drains the anchor
- *    smoothly at the exact VSync interval (`8.33ms` @ 120Hz, `16.67ms` @ 60Hz) with midpoint
- *    sampling so 60Hz and 120Hz produce matching turn rates and silky low-speed tracking.
- * 3. Balanced vertical pitch gain (`VERTICAL_SENSITIVITY_GAIN = 1.50f`) and a linear-clean curve
- *    keep both horizontal and vertical aiming predictable and responsive.
+ * Sensitivity uses a 10-step perceptual (logarithmic) scale from 1 to 10 (default = 5):
+ * - Level 3 matches the legacy 6.0x full-deflection threshold (`21.3 / 6.0 = 3.55 dp`).
+ * - Each +1 step increases perceptual turn speed by 25% (`fullStickDp` scales by `1.25^-1`).
  */
 class TouchMouseLookFilter {
 
@@ -164,17 +160,12 @@ class TouchMouseLookFilter {
         return outX to outY
     }
 
-    private fun fullStickDp(sensitivity: Float): Float {
-        val clampedSens = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
-        return BASE_FULL_STICK_DP / clampedSens
-    }
-
     companion object {
         const val MIN_SENSITIVITY = 1.0f
-        const val MAX_SENSITIVITY = 6.0f
-        const val DEFAULT_SENSITIVITY = 2.5f
-        const val SENSITIVITY_STEP = 0.10f
-        const val SENSITIVITY_STEPS = 49
+        const val MAX_SENSITIVITY = 10.0f
+        const val DEFAULT_SENSITIVITY = 5.0f
+        const val SENSITIVITY_STEP = 1.0f
+        const val SENSITIVITY_STEPS = 8
 
         const val DEFAULT_ANTI_DEADZONE = 0.14f
         const val MIN_ANTI_DEADZONE = 0.00f
@@ -185,10 +176,24 @@ class TouchMouseLookFilter {
         const val VERTICAL_SENSITIVITY_GAIN = 1.50f
         const val IDLE_HOLD_THRESHOLD_MS = 34L
 
+        const val REFERENCE_LEVEL_FOR_LEGACY_MAX = 3.0f
+        const val LEGACY_MAX_FULL_STICK_DP = 21.3f / 6.0f
+        const val PERCEPTUAL_STEP_RATIO = 1.25f
+
+        fun fullStickDp(sensitivity: Float): Float {
+            val clampedLevel = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
+            return LEGACY_MAX_FULL_STICK_DP * PERCEPTUAL_STEP_RATIO.pow(REFERENCE_LEVEL_FOR_LEGACY_MAX - clampedLevel)
+        }
+
         fun snapSensitivity(rawSensitivity: Float): Float {
-            val stepped = Math.round(rawSensitivity / SENSITIVITY_STEP) * SENSITIVITY_STEP
-            return ((stepped * 100f).let { Math.round(it) } / 100f)
+            return rawSensitivity.roundToInt()
+                .toFloat()
                 .coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
+        }
+
+        fun formatSensitivityLabel(sensitivity: Float): String {
+            val level = snapSensitivity(sensitivity).toInt()
+            return "$level / ${MAX_SENSITIVITY.toInt()}"
         }
 
         fun snapAntiDeadzone(rawAntiDeadzone: Float): Float {
@@ -197,7 +202,6 @@ class TouchMouseLookFilter {
                 .coerceIn(MIN_ANTI_DEADZONE, MAX_ANTI_DEADZONE)
         }
 
-        private const val BASE_FULL_STICK_DP = 21.3f
         private const val LEASH_HEADROOM = 1.45f
         private const val TAU_MS = 28f
         private const val ANTI_DEADZONE_RAMP_THRESHOLD = 0.05f

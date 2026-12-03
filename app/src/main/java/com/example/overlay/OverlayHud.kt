@@ -656,16 +656,13 @@ private fun HudTabContent(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExpressiveSectionGroupHeader(title = "Aim Calibration")
-                            val clampedSensitivity = preset.fpsLookSensitivity.coerceIn(
-                                TouchMouseLookFilter.MIN_SENSITIVITY,
-                                TouchMouseLookFilter.MAX_SENSITIVITY
-                            )
+                            val clampedSensitivity = TouchMouseLookFilter.snapSensitivity(preset.fpsLookSensitivity)
                             ExpressiveGroupedStack {
                                 item(isFirst = true, isLast = false) {
                                     ExpressiveSliderItem(
                                         icon = Icons.Default.Tune,
                                         title = "Look Sensitivity",
-                                        valueText = "${"%.2f".format(clampedSensitivity)}×",
+                                        valueText = TouchMouseLookFilter.formatSensitivityLabel(clampedSensitivity),
                                         value = clampedSensitivity,
                                         valueRange = TouchMouseLookFilter.MIN_SENSITIVITY..TouchMouseLookFilter.MAX_SENSITIVITY,
                                         steps = TouchMouseLookFilter.SENSITIVITY_STEPS,
