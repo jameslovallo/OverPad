@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.SwipeLeft
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,8 +70,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.OverlayRuntimeState
@@ -88,7 +93,7 @@ private enum class HudTab(
     val label: String,
     val icon: ImageVector
 ) {
-    PRESETS("Presets", Icons.Default.Gamepad),
+    PROFILE("Profile", Icons.Default.Gamepad),
     TOUCH_AIM("Touch & Aim", Icons.Default.Tune)
 }
 
@@ -108,7 +113,7 @@ fun OverlaySettingsHud(
 ) {
     OverPadTheme {
         val preset = runtimeState.activePreset
-        var activeTab by rememberSaveable { mutableStateOf(HudTab.PRESETS) }
+        var activeTab by rememberSaveable { mutableStateOf(HudTab.PROFILE) }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -503,74 +508,13 @@ private fun HudTabContent(
         label = "hud_tab_content"
     ) { current ->
         when (current) {
-            HudTab.PRESETS -> {
+            HudTab.PROFILE -> {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        allPresets.forEachIndexed { index, item ->
-                            val selected = item.id == preset.id
-                            val isFirst = index == 0
-                            val isLast = index == allPresets.lastIndex
-                            val topCorner = if (isFirst) 22.dp else 8.dp
-                            val bottomCorner = if (isLast) 22.dp else 8.dp
-                            val itemShape = RoundedCornerShape(
-                                topStart = topCorner,
-                                topEnd = topCorner,
-                                bottomStart = bottomCorner,
-                                bottomEnd = bottomCorner
-                            )
-                            val bg by animateColorAsState(
-                                targetValue = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                label = "hud_preset_bg_${item.id}"
-                            )
-                            val fg by animateColorAsState(
-                                targetValue = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                label = "hud_preset_fg_${item.id}"
-                            )
-
-                            Surface(
-                                shape = itemShape,
-                                color = bg,
-                                contentColor = fg,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(itemShape)
-                                    .clickable { onSelectPreset(item) }
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Active preset",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    HudProfileSelector(
+                        activePreset = preset,
+                        allPresets = allPresets,
+                        onSelectPreset = onSelectPreset
+                    )
 
                     ExpressiveGroupedStack {
                         item(isFirst = true, isLast = true) {
@@ -689,6 +633,155 @@ private fun HudTabContent(
                                         checked = preset.invertRightY,
                                         onCheckedChange = { onUpdatePreset(preset.copy(invertRightY = it)) }
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudProfileSelector(
+    activePreset: ControllerPreset,
+    allPresets: List<ControllerPreset>,
+    onSelectPreset: (ControllerPreset) -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val canExpand = allPresets.size > 1
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded && canExpand) 180f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "hud_profile_chevron"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(enabled = canExpand) { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("hud_profile_selector"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Gamepad,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = "Profile",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = activePreset.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (canExpand) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (expanded) "Collapse profiles" else "Switch profile",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(chevronRotation)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = expanded && canExpand,
+                enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                    expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                    shrinkVertically(spring(stiffness = Spring.StiffnessMedium))
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        allPresets.forEach { item ->
+                            val selected = item.id == activePreset.id
+                            val bg by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    Color.Transparent
+                                },
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "hud_profile_opt_bg_${item.id}"
+                            )
+                            val fg by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "hud_profile_opt_fg_${item.id}"
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = bg,
+                                contentColor = fg,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        onSelectPreset(item)
+                                        expanded = false
+                                    }
+                                    .testTag("hud_profile_option_${item.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Active profile",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

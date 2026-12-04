@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.Manifest
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
@@ -76,8 +75,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.content.PermissionChecker
 import com.example.R
 import com.example.data.OverPadUserSettings
 import com.example.model.AppPresetBinding
@@ -109,13 +106,13 @@ fun SettingsScreen(
     onReconnectShizuku: () -> Unit,
     onOpenShizukuApp: () -> Unit,
     onDownloadShizuku: () -> Unit,
-    onToggleAutoSwitch: (Boolean) -> Unit,
     onBindApp: (packageName: String, label: String, presetId: String) -> Unit,
     onUnbindApp: (packageName: String) -> Unit,
     onRefreshApps: () -> Unit,
     onSetHaptics: (Boolean) -> Unit,
     onSetUdpBridge: (Boolean, String, Int) -> Unit,
     onSetNotificationQuickAction: (Boolean) -> Unit,
+    onMarkQsTileAdded: () -> Unit = {},
     onExportProfiles: (Uri) -> Unit = {},
     onImportProfiles: (Uri) -> Unit = {},
     onDismissBackupStatus: () -> Unit = {},
@@ -123,20 +120,6 @@ fun SettingsScreen(
     onOpenSandbox: () -> Unit
 ) {
     val context = LocalContext.current
-    var hasNotificationPermission by remember {
-        mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                    PermissionChecker.PERMISSION_GRANTED
-            } else true
-        )
-    }
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasNotificationPermission = granted
-        onRefreshPermissions()
-    }
     val exportProfilesLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -155,7 +138,7 @@ fun SettingsScreen(
     var showAddAppPresetDialog by remember { mutableStateOf(false) }
     var editingBinding by remember { mutableStateOf<AppPresetBinding?>(null) }
 
-    val missingAnyPermission = !hasOverlayPermission || !hasUsagePermission || !hasNotificationPermission
+    val missingAnyPermission = !hasOverlayPermission || !hasUsagePermission
     val presetsMap = remember(presets) { presets.associateBy { it.id } }
 
     fun openOverlayPermissionSettings() {
@@ -273,15 +256,6 @@ fun SettingsScreen(
                                 onClick = ::openUsageAccessSettings
                             )
                         }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
-                            MissingPermissionRow(
-                                icon = Icons.Default.Notifications,
-                                title = "Notifications",
-                                actionLabel = "Allow",
-                                tag = "grant_notifications_button",
-                                onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                            )
-                        }
                     }
                 }
             }
@@ -338,29 +312,13 @@ fun SettingsScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Auto-switch by app",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Switch(
-                            checked = userSettings.autoSwitchByAppUsage,
-                            onCheckedChange = onToggleAutoSwitch
-                        )
-                    }
-
                     if (bindings.isEmpty()) {
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surfaceContainer
                         ) {
                             Text(
-                                text = "No app presets",
+                                text = "Add apps to auto-enable their profile when opened",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -549,94 +507,109 @@ fun SettingsScreen(
         }
 
         // 5. Notification Pane Quick Action & Quick Settings Tile
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 840.dp),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        val showQuickActionRow = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+        val showQuickSettingsTileRow = !userSettings.qsTileAdded
+        if (showQuickActionRow || showQuickSettingsTileRow) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Notification Pane", style = MaterialTheme.typography.titleMedium)
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Quick Action Notification", style = MaterialTheme.typography.titleSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (showQuickActionRow) Icons.Default.Notifications else Icons.Default.Gamepad,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Keep Enable toggle in shade",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = if (showQuickActionRow) "Notification Pane" else "Quick Settings",
+                                style = MaterialTheme.typography.titleMedium
                             )
                         }
-                        Switch(
-                            checked = userSettings.notificationQuickActionEnabled,
-                            onCheckedChange = { enabled ->
-                                onSetNotificationQuickAction(enabled)
-                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
-                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            },
-                            modifier = Modifier.testTag("notification_quick_action_switch")
-                        )
-                    }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Quick Settings Tile", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = tileStatusText ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    "Toggle from Quick Settings"
-                                } else {
-                                    "Add from Quick Settings edit"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            OutlinedButton(
-                                onClick = {
-                                    val sbm = context.getSystemService(StatusBarManager::class.java)
-                                    sbm?.requestAddTileService(
-                                        ComponentName(context, OverPadTileService::class.java),
-                                        context.getString(R.string.qs_tile_label),
-                                        Icon.createWithResource(context, R.drawable.ic_qs_gamepad),
-                                        context.mainExecutor
-                                    ) { result ->
-                                        tileStatusText = when (result) {
-                                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "Tile added"
-                                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "Already added"
-                                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "Not added"
-                                            else -> "Ready"
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.testTag("add_qs_tile_button")
+                        if (showQuickActionRow) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Add Tile", style = MaterialTheme.typography.labelMedium)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Quick Action Notification", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = "Keep Enable toggle in shade",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = userSettings.notificationQuickActionEnabled,
+                                    onCheckedChange = onSetNotificationQuickAction,
+                                    modifier = Modifier.testTag("notification_quick_action_switch")
+                                )
+                            }
+                        }
+
+                        if (showQuickActionRow && showQuickSettingsTileRow) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+
+                        if (showQuickSettingsTileRow) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Quick Settings Tile", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = tileStatusText ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            "Toggle from Quick Settings"
+                                        } else {
+                                            "Add from Quick Settings edit"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val sbm = context.getSystemService(StatusBarManager::class.java)
+                                            sbm?.requestAddTileService(
+                                                ComponentName(context, OverPadTileService::class.java),
+                                                context.getString(R.string.qs_tile_label),
+                                                Icon.createWithResource(context, R.drawable.ic_qs_gamepad),
+                                                context.mainExecutor
+                                            ) { result ->
+                                                when (result) {
+                                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
+                                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
+                                                        tileStatusText = "Tile added"
+                                                        onMarkQsTileAdded()
+                                                    }
+                                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
+                                                        tileStatusText = "Not added"
+                                                    }
+                                                    else -> {
+                                                        tileStatusText = "Ready"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("add_qs_tile_button")
+                                    ) {
+                                        Text("Add Tile", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
                             }
                         }
                     }
@@ -878,6 +851,14 @@ private fun SettingsShizukuBridgeCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
+            }
+
+            if (isConnected && shizukuStatus.backendMode == "INJECT_EVENTS_ONLY" && !shizukuStatus.diagnostics.isNullOrBlank()) {
+                Text(
+                    text = shizukuStatus.diagnostics,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             shizukuStatus.lastError?.let { errorMsg ->

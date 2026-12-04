@@ -21,6 +21,7 @@ class QuickOverlayToggleActivity : Activity() {
             if (blockedByPhysicalController) {
                 app?.syncQuickActionNotification()
             } else {
+                app?.markOverlayStartedManually()
                 app?.shizukuBridge?.refreshStatusAndAutoConnect()
                 OverPadOverlayService.start(this)
             }

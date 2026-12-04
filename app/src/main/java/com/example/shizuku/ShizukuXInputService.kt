@@ -2,6 +2,7 @@ package com.example.shizuku
 
 import android.annotation.SuppressLint
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.InputEvent
@@ -155,9 +156,9 @@ class ShizukuXInputService() : IXInputInjector.Stub() {
         backendMode = BackendMode.INJECT_EVENTS_ONLY
         virtualDeviceId = -1
         diagnosticsMessage = buildString {
-            append("Using INJECT_EVENTS fallback (no kernel virtual controller). ")
-            if (!uinputError.isNullOrBlank()) append("uinput: $uinputError. ")
-            if (!uhidError.isNullOrBlank()) append("uhid: $uhidError.")
+            append("INJECT_EVENTS fallback (${Build.MANUFACTURER} API ${Build.VERSION.SDK_INT}, UID ${android.os.Process.myUid()}). ")
+            append("uinput[${describeDeviceNode("/dev/uinput")}]: ${uinputError ?: "failed"}. ")
+            append("uhid[${describeDeviceNode("/dev/uhid")}]: ${uhidError ?: "failed"}.")
         }.trim()
         false
     }
@@ -174,12 +175,26 @@ class ShizukuXInputService() : IXInputInjector.Stub() {
         diagnosticsMessage = "Overlay is off — virtual Xbox controller disconnected."
     }
 
+    private fun describeDeviceNode(path: String): String {
+        val node = File(path)
+        if (!node.exists()) return "missing"
+        return when {
+            node.canRead() && node.canWrite() -> "rw"
+            node.canWrite() -> "wo"
+            else -> "no-access"
+        }
+    }
+
     private fun tryStartUinputXbox360Locked(): Boolean {
         val pb = buildBridgeProcessBuilder(
             jarPath = "/system/framework/uinput.jar",
             mainClass = "com.android.commands.uinput.Uinput",
             fallbackBin = "/system/bin/uinput"
         )
+        if (pb == null) {
+            lastProcessError = "uinput tool missing (API ${Build.VERSION.SDK_INT})"
+            return false
+        }
         return startBridgeAndVerifyLocked(
             processBuilder = pb,
             mode = BackendMode.UINPUT_XBOX360,
@@ -211,6 +226,10 @@ class ShizukuXInputService() : IXInputInjector.Stub() {
             mainClass = "com.android.commands.hid.Hid",
             fallbackBin = "/system/bin/hid"
         )
+        if (pb == null) {
+            lastProcessError = "hid tool missing (API ${Build.VERSION.SDK_INT})"
+            return false
+        }
         return startBridgeAndVerifyLocked(
             processBuilder = pb,
             mode = BackendMode.UHID_XBOX,
@@ -230,18 +249,20 @@ class ShizukuXInputService() : IXInputInjector.Stub() {
         jarPath: String,
         mainClass: String,
         fallbackBin: String
-    ): ProcessBuilder {
+    ): ProcessBuilder? {
         val jarExists = File(jarPath).exists()
         val appProcess = listOf("/system/bin/app_process", "/system/bin/app_process64", "/system/bin/app_process32")
             .firstOrNull { File(it).exists() }
-        return if (jarExists && appProcess != null) {
-            // Invoke app_process directly without /system/bin/sh wrapper so Process.destroyForcibly()
-            // kills the exact process holding /dev/uinput or /dev/uhid.
-            ProcessBuilder(listOf(appProcess, "/system/bin", mainClass, "-")).apply {
-                environment()["CLASSPATH"] = jarPath
+        return when {
+            jarExists && appProcess != null -> {
+                // Invoke app_process directly without /system/bin/sh wrapper so Process.destroyForcibly()
+                // kills the exact process holding /dev/uinput or /dev/uhid.
+                ProcessBuilder(listOf(appProcess, "/system/bin", mainClass, "-")).apply {
+                    environment()["CLASSPATH"] = jarPath
+                }
             }
-        } else {
-            ProcessBuilder(listOf("sh", "-c", "exec $fallbackBin -"))
+            File(fallbackBin).exists() -> ProcessBuilder(listOf("sh", "-c", "exec $fallbackBin -"))
+            else -> null
         }
     }
 
@@ -265,7 +286,7 @@ class ShizukuXInputService() : IXInputInjector.Stub() {
         }
 
         // Drain stdout+stderr asynchronously so subprocess pipes never block
-        Thread {
+        val readerThread = Thread {
             runCatching {
                 proc.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
@@ -294,6 +315,7 @@ class ShizukuXInputService() : IXInputInjector.Stub() {
         }.getOrDefault(false)
 
         if (!wrote) {
+            runCatching { readerThread.join(120L) }
             closeBridgeProcessLocked()
             return false
         }
@@ -314,6 +336,7 @@ class ShizukuXInputService() : IXInputInjector.Stub() {
         }
 
         if (!proc.isAlive) {
+            runCatching { readerThread.join(150L) }
             if (lastProcessError.isNullOrBlank()) {
                 lastProcessError = "exited (${runCatching { proc.exitValue() }.getOrDefault(-1)})"
             }

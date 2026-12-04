@@ -94,6 +94,7 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
         shizukuBridge.refreshStatusAndAutoConnect()
         app.refreshPhysicalControllerState()
         app.syncQuickActionNotification()
+        app.triggerAppPresetCheck()
     }
 
     fun requestShizukuPermission() {
@@ -129,6 +130,9 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectActivePreset(preset: ControllerPreset) {
+        if (app.overlayState.value.isRunning) {
+            app.markManualPresetOverride()
+        }
         app.updateOverlayState { it.copy(activePreset = preset, autoMatchedByApp = false) }
         viewModelScope.launch {
             repository.setDefaultPresetId(preset.id)
@@ -203,9 +207,9 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setAutoSwitchByAppUsage(enabled: Boolean) {
+    fun markQsTileAdded() {
         viewModelScope.launch {
-            repository.setAutoSwitchByAppUsage(enabled)
+            repository.setQsTileAdded(true)
         }
     }
 
@@ -241,12 +245,14 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         if (Settings.canDrawOverlays(context) || app.isAppInMultiWindow.value) {
+            app.markOverlayStartedManually()
             shizukuBridge.refreshStatusAndAutoConnect()
             OverPadOverlayService.start(context)
         }
     }
 
     fun stopOverlay(context: Context) {
+        app.markOverlayStoppedByUser()
         shizukuBridge.setOverlayActive(false)
         OverPadOverlayService.stop(context)
     }

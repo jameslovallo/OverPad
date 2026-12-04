@@ -19,20 +19,19 @@ private val Context.overPadDataStore: DataStore<Preferences> by preferencesDataS
 
 data class OverPadUserSettings(
     val defaultPresetId: String = DefaultPresets.ID_FPS_PRO,
-    val autoSwitchByAppUsage: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
     val udpBridgeEnabled: Boolean = false,
     val udpHost: String = "127.0.0.1",
     val udpPort: Int = 26760,
     val hasCompletedOnboarding: Boolean = false,
     val fpsAntiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
-    val notificationQuickActionEnabled: Boolean = true
+    val notificationQuickActionEnabled: Boolean = true,
+    val qsTileAdded: Boolean = false
 )
 
 class OverPadPreferences(private val context: Context) {
     private object Keys {
         val DEFAULT_PRESET_ID = stringPreferencesKey("default_preset_id")
-        val AUTO_SWITCH_USAGE = booleanPreferencesKey("auto_switch_usage")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val UDP_BRIDGE_ENABLED = booleanPreferencesKey("udp_bridge_enabled")
         val UDP_HOST = stringPreferencesKey("udp_host")
@@ -40,13 +39,13 @@ class OverPadPreferences(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val FPS_ANTI_DEADZONE = floatPreferencesKey("fps_anti_deadzone")
         val NOTIFICATION_QUICK_ACTION = booleanPreferencesKey("notification_quick_action")
+        val QS_TILE_ADDED = booleanPreferencesKey("qs_tile_added")
         val BUILT_IN_FPS_PRO_REVISION = intPreferencesKey("built_in_fps_pro_revision")
     }
 
     val settingsFlow: Flow<OverPadUserSettings> = context.overPadDataStore.data.map { prefs ->
         OverPadUserSettings(
             defaultPresetId = prefs[Keys.DEFAULT_PRESET_ID] ?: DefaultPresets.ID_FPS_PRO,
-            autoSwitchByAppUsage = prefs[Keys.AUTO_SWITCH_USAGE] ?: true,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
             udpBridgeEnabled = prefs[Keys.UDP_BRIDGE_ENABLED] ?: false,
             udpHost = prefs[Keys.UDP_HOST] ?: "127.0.0.1",
@@ -54,16 +53,13 @@ class OverPadPreferences(private val context: Context) {
             hasCompletedOnboarding = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             fpsAntiDeadzone = (prefs[Keys.FPS_ANTI_DEADZONE] ?: TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE)
                 .coerceIn(TouchMouseLookFilter.MIN_ANTI_DEADZONE, TouchMouseLookFilter.MAX_ANTI_DEADZONE),
-            notificationQuickActionEnabled = prefs[Keys.NOTIFICATION_QUICK_ACTION] ?: true
+            notificationQuickActionEnabled = prefs[Keys.NOTIFICATION_QUICK_ACTION] ?: true,
+            qsTileAdded = prefs[Keys.QS_TILE_ADDED] ?: false
         )
     }
 
     suspend fun setDefaultPresetId(id: String) {
         context.overPadDataStore.edit { it[Keys.DEFAULT_PRESET_ID] = id }
-    }
-
-    suspend fun setAutoSwitchByAppUsage(enabled: Boolean) {
-        context.overPadDataStore.edit { it[Keys.AUTO_SWITCH_USAGE] = enabled }
     }
 
     suspend fun setHapticFeedback(enabled: Boolean) {
@@ -93,6 +89,10 @@ class OverPadPreferences(private val context: Context) {
 
     suspend fun setNotificationQuickActionEnabled(enabled: Boolean) {
         context.overPadDataStore.edit { it[Keys.NOTIFICATION_QUICK_ACTION] = enabled }
+    }
+
+    suspend fun setQsTileAdded(added: Boolean) {
+        context.overPadDataStore.edit { it[Keys.QS_TILE_ADDED] = added }
     }
 
     suspend fun getBuiltInFpsProRevision(): Int {

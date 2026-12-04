@@ -1,11 +1,14 @@
 package com.example
 
 import android.app.Application
+import android.provider.Settings
 import com.example.data.OverPadDatabase
 import com.example.data.OverPadPreferences
 import com.example.data.OverPadRepository
+import com.example.model.AppPresetBinding
 import com.example.model.ControllerPreset
 import com.example.model.DefaultPresets
+import com.example.overlay.OverPadOverlayService
 import com.example.overlay.OverlayNotificationHelper
 import com.example.shizuku.PhysicalControllerMonitor
 import com.example.shizuku.PhysicalControllerState
@@ -14,13 +17,17 @@ import com.example.usage.ForegroundAppMonitor
 import com.example.xinput.XInputControllerEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class OverlayRuntimeState(
@@ -56,6 +63,15 @@ class OverPadApplication : Application() {
 
     private val _isAppInMultiWindow = MutableStateFlow(false)
     val isAppInMultiWindow: StateFlow<Boolean> = _isAppInMultiWindow.asStateFlow()
+
+    private var appPresetMonitorJob: Job? = null
+    private var cachedPresets: List<ControllerPreset> = DefaultPresets.all
+    private var cachedBindings: List<AppPresetBinding> = emptyList()
+    private var defaultPresetId: String = DefaultPresets.ID_FPS_PRO
+    private var lastForegroundPackage: String? = null
+    private var autoEnabledByAppPackage: String? = null
+    private var suppressedAutoEnablePackage: String? = null
+    private var manualOverrideForPackage: String? = null
 
     fun setAppInMultiWindow(inMultiWindow: Boolean) {
         _isAppInMultiWindow.value = inMultiWindow
@@ -97,14 +113,16 @@ class OverPadApplication : Application() {
         applicationScope.launch {
             repository.ensureDefaultPresetsSeeded()
             val settings = repository.userSettingsFlow.first()
+            defaultPresetId = settings.defaultPresetId
             xInputEngine.configureUdpRelay(
                 enabled = settings.udpBridgeEnabled,
                 host = settings.udpHost,
                 port = settings.udpPort
             )
             val presets = repository.presetsFlow.first()
-            val initial = presets.firstOrNull { it.id == settings.defaultPresetId }
-                ?: presets.firstOrNull()
+            cachedPresets = presets.ifEmpty { DefaultPresets.all }
+            val initial = cachedPresets.firstOrNull { it.id == settings.defaultPresetId }
+                ?: cachedPresets.firstOrNull()
                 ?: DefaultPresets.fpsPro()
             updateOverlayState { it.copy(activePreset = initial) }
             OverlayNotificationHelper.syncStandbyNotification(
@@ -115,6 +133,176 @@ class OverPadApplication : Application() {
                 isPhysicalControllerConnected = physicalControllerMonitor.refresh().isConnected
             )
             OverlayNotificationHelper.requestTileUpdate(this@OverPadApplication)
+        }
+
+        applicationScope.launch {
+            combine(
+                repository.presetsFlow,
+                repository.bindingsFlow,
+                repository.userSettingsFlow,
+                _overlayState.map { it.isRunning }.distinctUntilChanged()
+            ) { presets, bindings, settings, isRunning ->
+                MonitorInputs(presets, bindings, settings.defaultPresetId, isRunning)
+            }.collect { (presets, bindings, prefDefaultId, isRunning) ->
+                if (presets.isNotEmpty()) {
+                    cachedPresets = presets
+                }
+                cachedBindings = bindings
+                defaultPresetId = prefDefaultId
+                updateMonitorLoopState(shouldRun = bindings.isNotEmpty() || isRunning)
+            }
+        }
+    }
+
+    private data class MonitorInputs(
+        val presets: List<ControllerPreset>,
+        val bindings: List<AppPresetBinding>,
+        val defaultPresetId: String,
+        val isRunning: Boolean
+    )
+
+    private fun updateMonitorLoopState(shouldRun: Boolean) {
+        if (shouldRun) {
+            if (appPresetMonitorJob?.isActive != true) {
+                startAppPresetMonitor()
+            }
+        } else {
+            appPresetMonitorJob?.cancel()
+            appPresetMonitorJob = null
+            autoEnabledByAppPackage = null
+            manualOverrideForPackage = null
+        }
+    }
+
+    fun triggerAppPresetCheck() {
+        val shouldRun = cachedBindings.isNotEmpty() || _overlayState.value.isRunning
+        updateMonitorLoopState(shouldRun)
+    }
+
+    private fun startAppPresetMonitor() {
+        appPresetMonitorJob?.cancel()
+        appPresetMonitorJob = applicationScope.launch {
+            while (isActive) {
+                evaluateForegroundAppPreset()
+                delay(750L)
+            }
+        }
+    }
+
+    private fun evaluateForegroundAppPreset() {
+        if (!foregroundAppMonitor.hasUsageAccessPermission()) return
+        val currentPkg = foregroundAppMonitor.detectCurrentForegroundPackage(lastForegroundPackage)
+        if (currentPkg.isNullOrBlank()) return
+
+        lastForegroundPackage = currentPkg
+        if (currentPkg != suppressedAutoEnablePackage) {
+            suppressedAutoEnablePackage = null
+        }
+
+        val matchingBinding = if (currentPkg == packageName) {
+            null
+        } else {
+            cachedBindings.firstOrNull { it.packageName == currentPkg }
+        }
+        val runtime = _overlayState.value
+
+        if (!runtime.isRunning) {
+            if (matchingBinding != null && currentPkg != suppressedAutoEnablePackage) {
+                val canDraw = Settings.canDrawOverlays(this) || _isAppInMultiWindow.value
+                if (!canDraw || physicalControllerMonitor.refresh().isConnected) return
+                val targetPreset = cachedPresets.firstOrNull { it.id == matchingBinding.presetId } ?: return
+                val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
+                autoEnabledByAppPackage = currentPkg
+                manualOverrideForPackage = null
+                updateOverlayState {
+                    it.copy(
+                        activePreset = targetPreset,
+                        detectedPackageName = currentPkg,
+                        detectedAppLabel = label,
+                        autoMatchedByApp = true
+                    )
+                }
+                shizukuBridge.refreshStatusAndAutoConnect()
+                OverPadOverlayService.start(this)
+            }
+            return
+        }
+
+        if (currentPkg == packageName) {
+            return
+        }
+
+        if (matchingBinding != null) {
+            val isNewForegroundApp = currentPkg != runtime.detectedPackageName
+            if (isNewForegroundApp) {
+                manualOverrideForPackage = null
+            }
+            val shouldApplyPreset = isNewForegroundApp ||
+                (currentPkg != manualOverrideForPackage && runtime.activePreset.id != matchingBinding.presetId)
+            if (shouldApplyPreset) {
+                val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
+                val targetPreset = cachedPresets.firstOrNull { it.id == matchingBinding.presetId }
+                    ?: runtime.activePreset
+                updateOverlayState {
+                    it.copy(
+                        detectedPackageName = currentPkg,
+                        detectedAppLabel = label,
+                        autoMatchedByApp = true,
+                        activePreset = targetPreset
+                    )
+                }
+            }
+        } else if (autoEnabledByAppPackage != null) {
+            autoEnabledByAppPackage = null
+            manualOverrideForPackage = null
+            val defaultPreset = cachedPresets.firstOrNull { it.id == defaultPresetId } ?: runtime.activePreset
+            val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
+            updateOverlayState {
+                it.copy(
+                    detectedPackageName = currentPkg,
+                    detectedAppLabel = label,
+                    autoMatchedByApp = false,
+                    activePreset = defaultPreset
+                )
+            }
+            shizukuBridge.setOverlayActive(false)
+            OverPadOverlayService.stop(this)
+        } else if (currentPkg != runtime.detectedPackageName) {
+            manualOverrideForPackage = null
+            val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
+            val defaultPreset = cachedPresets.firstOrNull { it.id == defaultPresetId } ?: runtime.activePreset
+            updateOverlayState {
+                it.copy(
+                    detectedPackageName = currentPkg,
+                    detectedAppLabel = label,
+                    autoMatchedByApp = false,
+                    activePreset = defaultPreset
+                )
+            }
+        }
+    }
+
+    fun markOverlayStartedManually() {
+        autoEnabledByAppPackage = null
+        suppressedAutoEnablePackage = null
+    }
+
+    fun markOverlayStoppedByUser() {
+        val currentPkg = lastForegroundPackage ?: _overlayState.value.detectedPackageName
+        if (!currentPkg.isNullOrBlank() && cachedBindings.any { it.packageName == currentPkg }) {
+            suppressedAutoEnablePackage = currentPkg
+        }
+        autoEnabledByAppPackage = null
+        manualOverrideForPackage = null
+    }
+
+    fun markManualPresetOverride() {
+        manualOverrideForPackage = _overlayState.value.detectedPackageName ?: lastForegroundPackage
+    }
+
+    fun markQsTileAdded(added: Boolean) {
+        applicationScope.launch {
+            repository.setQsTileAdded(added)
         }
     }
 

@@ -43,7 +43,8 @@ class ForegroundAppMonitor(private val context: Context) {
             ?: return null
 
         val endTime = System.currentTimeMillis()
-        val beginTime = endTime - 15_000L
+        val lookbackMs = if (lastKnownPackage == null) 120_000L else 20_000L
+        val beginTime = endTime - lookbackMs
         val events = usageStatsManager.queryEvents(beginTime, endTime) ?: return lastKnownPackage
 
         var latestPkg: String? = lastKnownPackage
