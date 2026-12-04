@@ -92,10 +92,6 @@ class OverPadRepository(
         preferences.setDefaultPresetId(presetId)
     }
 
-    suspend fun setAutoSwitchByAppUsage(enabled: Boolean) {
-        preferences.setAutoSwitchByAppUsage(enabled)
-    }
-
     suspend fun setHapticFeedback(enabled: Boolean) {
         preferences.setHapticFeedback(enabled)
     }
@@ -114,6 +110,10 @@ class OverPadRepository(
 
     suspend fun setNotificationQuickActionEnabled(enabled: Boolean) {
         preferences.setNotificationQuickActionEnabled(enabled)
+    }
+
+    suspend fun setQsTileAdded(added: Boolean) {
+        preferences.setQsTileAdded(added)
     }
 
     suspend fun getAllPresetsSnapshot(): List<ControllerPreset> {

@@ -1,6 +1,5 @@
 package com.example.overlay
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,8 +11,6 @@ import android.os.Build
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
-import androidx.core.content.PermissionChecker
 import com.example.MainActivity
 import com.example.R
 
@@ -39,13 +36,12 @@ object OverlayNotificationHelper {
         }
     }
 
-    fun hasNotificationPermission(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PermissionChecker.PERMISSION_GRANTED
-        } else {
-            true
+    private fun canPostNotifications(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return false
         }
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) nm.areNotificationsEnabled() else true
     }
 
     fun buildActiveNotification(context: Context, presetName: String): Notification {
@@ -123,7 +119,7 @@ object OverlayNotificationHelper {
     }
 
     fun updateActiveNotificationIfPossible(context: Context, presetName: String) {
-        if (!hasNotificationPermission(context)) return
+        if (!canPostNotifications(context)) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {
             nm.notify(NOTIFICATION_ID, buildActiveNotification(context, presetName))
@@ -139,7 +135,7 @@ object OverlayNotificationHelper {
     ) {
         if (isOverlayRunning) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (quickActionEnabled && !isPhysicalControllerConnected && Settings.canDrawOverlays(context) && hasNotificationPermission(context)) {
+        if (quickActionEnabled && !isPhysicalControllerConnected && Settings.canDrawOverlays(context) && canPostNotifications(context)) {
             runCatching {
                 nm.notify(NOTIFICATION_ID, buildStandbyNotification(context, presetName))
             }

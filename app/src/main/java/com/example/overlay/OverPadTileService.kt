@@ -10,6 +10,12 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.example.OverPadApplication
 import com.example.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Notification-pane Quick Settings tile to toggle the OverPad virtual controller
@@ -17,17 +23,54 @@ import com.example.R
  */
 class OverPadTileService : TileService() {
 
+    private var listeningScope: CoroutineScope? = null
+    private var stateCollectorJob: Job? = null
+
+    override fun onTileAdded() {
+        super.onTileAdded()
+        (application as? OverPadApplication)?.markQsTileAdded(true)
+        syncTile()
+    }
+
+    override fun onTileRemoved() {
+        super.onTileRemoved()
+        (application as? OverPadApplication)?.markQsTileAdded(false)
+    }
+
     override fun onStartListening() {
         super.onStartListening()
+        val app = application as? OverPadApplication
+        app?.markQsTileAdded(true)
         syncTile()
+
+        stateCollectorJob?.cancel()
+        listeningScope?.cancel()
+        if (app != null) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            listeningScope = scope
+            stateCollectorJob = scope.launch {
+                app.overlayState.collect {
+                    syncTile()
+                }
+            }
+        }
+    }
+
+    override fun onStopListening() {
+        stateCollectorJob?.cancel()
+        stateCollectorJob = null
+        listeningScope?.cancel()
+        listeningScope = null
+        super.onStopListening()
     }
 
     override fun onClick() {
         super.onClick()
         val app = application as? OverPadApplication
-        val isRunning = app?.overlayState?.value?.isRunning == true
+        val isRunning = isOverlayActuallyRunning(app)
 
         if (isRunning) {
+            app?.markOverlayStoppedByUser()
             app?.shizukuBridge?.setOverlayActive(false)
             OverPadOverlayService.stop(this)
             updateTileState(active = false, subtitleText = "Off")
@@ -50,28 +93,41 @@ class OverPadTileService : TileService() {
             return
         }
 
+        app?.markOverlayStartedManually()
         val startedDirectly = runCatching {
             app?.shizukuBridge?.refreshStatusAndAutoConnect()
             OverPadOverlayService.start(this)
         }.isSuccess
 
-        if (startedDirectly) {
-            val presetName = app?.overlayState?.value?.activePreset?.name ?: "Active"
-            updateTileState(active = true, subtitleText = presetName)
-        } else {
+        if (!startedDirectly) {
             // Fallback for Android 14+ OEMs that restrict FGS start directly from TileService
             val toggleIntent = Intent(this, QuickOverlayToggleActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
             launchAndCollapse(toggleIntent, requestCode = 11)
+        } else {
+            syncTile()
         }
+    }
+
+    private fun isOverlayActuallyRunning(app: OverPadApplication?): Boolean {
+        val runtime = app?.overlayState?.value
+        val stateRunning = runtime?.isRunning == true
+        val serviceOrSplitActive = OverPadOverlayService.isServiceRunning || app?.isAppInMultiWindow?.value == true
+        if (stateRunning && !serviceOrSplitActive) {
+            app?.updateOverlayState {
+                it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false)
+            }
+            return false
+        }
+        return stateRunning && serviceOrSplitActive
     }
 
     private fun syncTile() {
         val tile = qsTile ?: return
         val app = application as? OverPadApplication
+        val isRunning = isOverlayActuallyRunning(app)
         val runtime = app?.overlayState?.value
-        val isRunning = runtime?.isRunning == true
         val canDraw = Settings.canDrawOverlays(this)
         val physicalControllerConnected = app?.refreshPhysicalControllerState()?.isConnected == true
 
