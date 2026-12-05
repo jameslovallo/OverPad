@@ -15,8 +15,8 @@
 .cxx
 local.properties
 .env
-# The decoded keystore is generated locally/CI; keep debug.keystore.base64 committed.
-# It is the single signing identity shared by the debug and release builds.
+# The decoded debug keystore is generated locally/CI; keep debug.keystore.base64 committed.
+# Debug builds stay debug-signed; release builds use the upload keystore from CI secrets.
 debug.keystore
 *.jks
 my-upload-key.jks

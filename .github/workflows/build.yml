@@ -36,20 +36,49 @@ jobs:
       with:
         gradle-version: '9.3.1'
 
-    # Restore the one shared signing keystore from the committed base64 file.
-    # The exact same keystore signs BOTH the debug and release APKs, so either variant can
-    # update the other in place (no INSTALL_FAILED_UPDATE_INCOMPATIBLE / uninstall required).
-    #
-    # Do not regenerate or replace debug.keystore.base64: a new key means a new signing
-    # identity, which breaks updates for every device that already has OverPad installed.
-    - name: Restore Shared Signing Keystore
+    # Release builds use the same upload keystore and secret names as the other apps.
+    # Configure RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in this
+    # repository's Actions secrets. The keystore alias must be "upload".
+    - name: Verify release signing secrets are configured
+      if: github.event_name == 'push'
+      env:
+        RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
-        if [ ! -f "debug.keystore.base64" ]; then
-          echo "::error::debug.keystore.base64 is missing; refusing to build with an inconsistent signing key."
+        if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+          echo "::error::Missing required signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD). Add the shared upload keystore secrets under Repository Settings -> Secrets and variables -> Actions."
           exit 1
         fi
-        base64 -d debug.keystore.base64 > debug.keystore
+
+    # Restore the debug keystore from the repository's base64 encoded debug keystore.
+    # Debug builds stay debug-signed; only release builds use the upload keystore.
+    - name: Restore Debug Keystore
+      run: |
+        if [ -f "debug.keystore.base64" ]; then
+          base64 -d debug.keystore.base64 > debug.keystore
+        else
+          echo "::error::debug.keystore.base64 is missing; debug builds need the committed debug keystore."
+          exit 1
+        fi
         keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null
+
+    # Decode the shared upload keystore and point Gradle at it. The release
+    # signingConfig reads KEYSTORE_PATH, STORE_PASSWORD, and KEY_PASSWORD.
+    - name: Decode and validate persistent release upload keystore
+      if: github.event_name == 'push'
+      env:
+        RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        KEYSTORE_FILE="${RUNNER_TEMP}/my-upload-key.jks"
+        printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_FILE"
+        if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PASSWORD" -alias upload > /dev/null 2>&1; then
+          echo "::error::Could not unlock alias 'upload' in RELEASE_KEYSTORE_BASE64 with STORE_PASSWORD. Re-check that STORE_PASSWORD, KEY_PASSWORD, and RELEASE_KEYSTORE_BASE64 match the keystore you generated with -alias upload."
+          exit 1
+        fi
+        echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
 
     # Compute semantic version tag (minimum baseline v1.0.17) and monotonic integer versionCode for Android/Play Store
     - name: Compute App Version
@@ -93,22 +122,26 @@ jobs:
         fi
 
     # Execute unit tests and assemble both debug and release APKs with computed version properties.
-    # Both build types read the same restored keystore, so their certificates are identical.
+    # Release builds are signed with the shared upload keystore; pull requests only build debug.
     - name: Build with Gradle
       env:
-        KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
-        STORE_PASSWORD: android
-        KEY_ALIAS: androiddebugkey
-        KEY_PASSWORD: android
-      run: >
-        gradle -Djava.awt.headless=true
-        -PversionName="${{ steps.version.outputs.version_name }}"
-        -PversionCode="${{ steps.version.outputs.version_code }}"
-        testDebugUnitTest assembleDebug assembleRelease
+        STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        if [ "${{ github.event_name }}" = "push" ]; then
+          gradle -Djava.awt.headless=true \
+            -PversionName="${{ steps.version.outputs.version_name }}" \
+            -PversionCode="${{ steps.version.outputs.version_code }}" \
+            testDebugUnitTest assembleDebug assembleRelease bundleRelease
+        else
+          gradle -Djava.awt.headless=true \
+            -PversionName="${{ steps.version.outputs.version_name }}" \
+            -PversionCode="${{ steps.version.outputs.version_code }}" \
+            testDebugUnitTest assembleDebug
+        fi
 
-    # Hard guarantee: fail the build if the two APKs do not share the exact same signing
-    # certificate. This is what makes in-place updates work.
     - name: Verify APK Signing
+      if: github.event_name == 'push'
       run: |
         test -f app/build/outputs/apk/debug/app-debug.apk
         test -f app/build/outputs/apk/release/app-release.apk
@@ -125,8 +158,22 @@ jobs:
         echo "Debug APK certificate SHA-256:   $DEBUG_SHA"
         echo "Release APK certificate SHA-256: $RELEASE_SHA"
 
-        if [ -z "$DEBUG_SHA" ] || [ -z "$RELEASE_SHA" ] || [ "$DEBUG_SHA" != "$RELEASE_SHA" ]; then
-          echo "::error::Debug and release APKs are not signed with the same certificate. Updates would require an uninstall."
+        if [ -z "$RELEASE_SHA" ] || [ "$DEBUG_SHA" = "$RELEASE_SHA" ]; then
+          echo "::error::Release APK is not signed with the upload keystore (it matches the debug certificate)."
+          exit 1
+        fi
+
+    - name: Verify release APK is not debuggable
+      if: github.event_name == 'push'
+      run: |
+        RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+        AAPT2=$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)
+        if [ -z "$AAPT2" ]; then
+          echo "::error::aapt2 not found"
+          exit 1
+        fi
+        if "$AAPT2" dump badging "$RELEASE_APK" | grep -q '^application-debuggable'; then
+          echo "::error::Release APK is debuggable; publish a release build instead of a debug build."
           exit 1
         fi
 
@@ -140,13 +187,16 @@ jobs:
         name: overpad-debug
         path: app/build/outputs/apk/debug/app-debug.apk
 
-    - name: Upload Release Build Artifact
+    - name: Upload Release Build Artifacts
+      if: github.event_name == 'push'
       uses: actions/upload-artifact@v4
       with:
         name: overpad-release
-        path: app/build/outputs/apk/release/app-release.apk
+        path: |
+          app/build/outputs/apk/release/app-release.apk
+          app/build/outputs/bundle/release/app-release.aab
 
-    # Auto tag the next patch release and publish both debug and release APKs on push to main/master
+    # Auto tag the next patch release and publish the signed release APK/AAB and debug APK on push to main/master
     - name: Create Release and Tag
       if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
       env:
@@ -162,9 +212,11 @@ jobs:
 
         DEBUG_APK="OverPad-${VERSION_NAME}-debug.apk"
         RELEASE_APK="OverPad-${VERSION_NAME}-release.apk"
+        RELEASE_AAB="OverPad-${VERSION_NAME}-release.aab"
         cp "app/build/outputs/apk/debug/app-debug.apk" "$DEBUG_APK"
         cp "app/build/outputs/apk/release/app-release.apk" "$RELEASE_APK"
+        cp "app/build/outputs/bundle/release/app-release.aab" "$RELEASE_AAB"
 
-        gh release create "$NEW_TAG" "$RELEASE_APK" "$DEBUG_APK" \
+        gh release create "$NEW_TAG" "$RELEASE_APK" "$RELEASE_AAB" "$DEBUG_APK" \
           --title "$APP_NAME $VERSION_NAME" \
-          --notes "Automatic release $VERSION_NAME for \`$PACKAGE_NAME\` built from commit $(git rev-parse --short HEAD). Both APKs are signed with the same certificate, so release and debug builds can update each other in place."
+          --notes "Automatic release $VERSION_NAME for \`$PACKAGE_NAME\` built from commit $(git rev-parse --short HEAD). The release APK and AAB are signed with the shared upload keystore; the debug APK remains debug-signed."
