@@ -27,27 +27,24 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // A single keystore signs BOTH the debug and release variants. Sharing one certificate is what
-  // lets either variant update the other in place; using different keys causes Android to reject
-  // the install with INSTALL_FAILED_UPDATE_INCOMPATIBLE and forces an uninstall first.
-  //
-  // CI restores this file from the committed debug.keystore.base64. Keep that key stable: rotating
-  // it changes the app's signing identity and breaks updates for everyone who already installed it.
+  // Release builds are signed with the shared upload keystore. CI restores it from
+  // RELEASE_KEYSTORE_BASE64 and points KEYSTORE_PATH at it. Configure the same
+  // RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets used by the
+  // other apps; the keystore alias must be "upload".
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/debug.keystore"
+      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD") ?: "android"
-      keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"
-      keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
+      storePassword = System.getenv("STORE_PASSWORD")
+      keyAlias = "upload"
+      keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
-      // Intentionally identical to the release config so debug and release share one certificate.
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/debug.keystore"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD") ?: "android"
-      keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"
-      keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
+      // Debug builds stay debug-signed and are not intended for distribution.
+      storeFile = file("${rootDir}/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
     }
   }
 
@@ -59,7 +56,6 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Signed with the same key as release so the two variants can update each other.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
@@ -85,6 +81,11 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  // Signing values are consumed by Gradle via System.getenv, never by the
+  // app at runtime. Keep them out of BuildConfig so they aren't packaged.
+  ignoreList.add("KEYSTORE_PATH")
+  ignoreList.add("STORE_PASSWORD")
+  ignoreList.add("KEY_PASSWORD")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
