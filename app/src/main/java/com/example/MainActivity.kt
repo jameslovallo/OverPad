@@ -107,9 +107,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as? OverPadApplication)?.setMainActivityVisible(true)
+    }
+
     override fun onResume() {
         super.onResume()
         syncMultiWindowState(isCurrentlyInMultiWindow())
+    }
+
+    override fun onStop() {
+        (application as? OverPadApplication)?.setMainActivityVisible(false)
+        super.onStop()
     }
 
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {

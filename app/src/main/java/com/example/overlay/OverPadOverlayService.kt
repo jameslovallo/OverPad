@@ -76,27 +76,11 @@ class OverPadOverlayService : Service() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         lifecycleOwner.onCreate()
 
-        startForegroundCompat(app.overlayState.value.activePreset.name)
-
-        if (!Settings.canDrawOverlays(this) && !app.isAppInMultiWindow.value) {
-            isServiceRunning = false
-            app.updateOverlayState { it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
-            OverlayNotificationHelper.requestTileUpdate(this)
-            stopSelf()
-            return
-        }
-
-        if (!app.overlayState.value.isRunning && app.refreshPhysicalControllerState().isConnected) {
-            isServiceRunning = false
-            app.updateOverlayState { it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
-            app.syncQuickActionNotification()
-            stopSelf()
-            return
-        }
-
-        isServiceRunning = true
-        app.updateOverlayState { it.copy(isRunning = true, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
-        app.shizukuBridge.setOverlayActive(true)
+        val initialState = app.overlayState.value
+        startForegroundCompat(initialState.activePreset.name, initialState.isRunning)
+        isMonitoringServiceStarted = true
+        isServiceRunning = initialState.isRunning
+        app.shizukuBridge.setOverlayActive(initialState.isRunning)
         OverlayNotificationHelper.requestTileUpdate(this)
 
         serviceScope.launch {
@@ -121,12 +105,16 @@ class OverPadOverlayService : Service() {
             combine(app.overlayState, app.isAppInMultiWindow) { state, inMultiWindow ->
                 state to inMultiWindow
             }.collect { (state, inMultiWindow) ->
-                syncOverlayWindows(
-                    preset = state.activePreset,
-                    isSettingsOpen = state.isOverlaySettingsOpen,
-                    isEditMode = state.isOverlayEditMode,
-                    isInMultiWindow = inMultiWindow
-                )
+                if (state.isRunning) {
+                    syncOverlayWindows(
+                        preset = state.activePreset,
+                        isSettingsOpen = state.isOverlaySettingsOpen,
+                        isEditMode = state.isOverlayEditMode,
+                        isInMultiWindow = inMultiWindow
+                    )
+                } else {
+                    clearAllOverlayViews()
+                }
                 if (state.isRunning && state.activePreset.name != lastPresetName) {
                     lastPresetName = state.activePreset.name
                     OverlayNotificationHelper.updateActiveNotificationIfPossible(
@@ -143,31 +131,34 @@ class OverPadOverlayService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 app.markOverlayStoppedByUser()
-                isServiceRunning = false
-                app.updateOverlayState {
-                    it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false)
+                hideOverlay()
+                return START_NOT_STICKY
+            }
+            ACTION_HIDE -> {
+                hideOverlay()
+                return START_NOT_STICKY
+            }
+            ACTION_MONITOR -> {
+                if (!app.overlayState.value.isRunning) {
+                    startForegroundCompat(app.overlayState.value.activePreset.name, isOverlayActive = false)
                 }
-                OverlayNotificationHelper.requestTileUpdate(this)
-                stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_START -> {
                 if (!Settings.canDrawOverlays(this) && !app.isAppInMultiWindow.value) {
-                    isServiceRunning = false
                     app.updateOverlayState { it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
-                    OverlayNotificationHelper.requestTileUpdate(this)
-                    stopSelf()
+                    hideOverlay()
                     return START_NOT_STICKY
                 }
                 if (!app.overlayState.value.isRunning && app.refreshPhysicalControllerState().isConnected) {
-                    isServiceRunning = false
                     app.updateOverlayState { it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
-                    app.syncQuickActionNotification()
-                    stopSelf()
+                    hideOverlay()
                     return START_NOT_STICKY
                 }
                 isServiceRunning = true
+                app.updateOverlayState { it.copy(isRunning = true, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
                 app.shizukuBridge.refreshStatusAndAutoConnect()
+                startForegroundCompat(app.overlayState.value.activePreset.name, isOverlayActive = true)
                 orientationWaitTimedOut = false
                 orientationWaitJob?.cancel()
                 lastRenderedSignature = null
@@ -181,6 +172,10 @@ class OverPadOverlayService : Service() {
                 OverlayNotificationHelper.requestTileUpdate(this)
             }
             ACTION_REFRESH -> {
+                if (!app.overlayState.value.isRunning) {
+                    clearAllOverlayViews()
+                    return START_NOT_STICKY
+                }
                 if (!Settings.canDrawOverlays(this) && !app.isAppInMultiWindow.value) {
                     isServiceRunning = false
                     app.updateOverlayState { it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
@@ -206,16 +201,37 @@ class OverPadOverlayService : Service() {
         orientationWaitJob = null
         orientationWaitTimedOut = false
         val state = app.overlayState.value
-        syncOverlayWindows(
-            preset = state.activePreset,
-            isSettingsOpen = state.isOverlaySettingsOpen,
-            isEditMode = state.isOverlayEditMode,
-            isInMultiWindow = app.isAppInMultiWindow.value
-        )
+        if (state.isRunning) {
+            syncOverlayWindows(
+                preset = state.activePreset,
+                isSettingsOpen = state.isOverlaySettingsOpen,
+                isEditMode = state.isOverlayEditMode,
+                isInMultiWindow = app.isAppInMultiWindow.value
+            )
+        } else {
+            clearAllOverlayViews()
+        }
+    }
+
+    private fun hideOverlay() {
+        isServiceRunning = false
+        orientationWaitJob?.cancel()
+        app.shizukuBridge.setOverlayActive(false)
+        app.updateOverlayState {
+            it.copy(isRunning = false, isOverlaySettingsOpen = false, isOverlayEditMode = false)
+        }
+        clearAllOverlayViews()
+        if (app.hasBoundAppBindings()) {
+            startForegroundCompat(app.overlayState.value.activePreset.name, isOverlayActive = false)
+        } else {
+            stopSelf()
+        }
+        OverlayNotificationHelper.requestTileUpdate(this)
     }
 
     override fun onDestroy() {
         isServiceRunning = false
+        isMonitoringServiceStarted = false
         orientationWaitJob?.cancel()
         clearAllOverlayViews(removeOrientationAnchor = true)
         app.xInputEngine.resetAll()
@@ -698,8 +714,12 @@ class OverPadOverlayService : Service() {
         }
     }
 
-    private fun startForegroundCompat(presetName: String) {
-        val notification = OverlayNotificationHelper.buildActiveNotification(this, presetName)
+    private fun startForegroundCompat(presetName: String, isOverlayActive: Boolean) {
+        val notification = if (isOverlayActive) {
+            OverlayNotificationHelper.buildActiveNotification(this, presetName)
+        } else {
+            OverlayNotificationHelper.buildMonitoringNotification(this)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 OverlayNotificationHelper.NOTIFICATION_ID,
@@ -716,15 +736,31 @@ class OverPadOverlayService : Service() {
         var isServiceRunning: Boolean = false
             private set
 
+        @Volatile
+        var isMonitoringServiceStarted: Boolean = false
+            private set
+
         const val ACTION_START = "com.example.overpad.START_OVERLAY"
         const val ACTION_STOP = "com.example.overpad.STOP_OVERLAY"
+        const val ACTION_HIDE = "com.example.overpad.HIDE_OVERLAY"
+        const val ACTION_MONITOR = "com.example.overpad.MONITOR_GAMES"
         const val ACTION_REFRESH = "com.example.overpad.REFRESH_OVERLAY"
 
         fun start(context: Context) {
+            startForegroundService(context, ACTION_START)
+        }
+
+        fun startMonitoring(context: Context) {
+            startForegroundService(context, ACTION_MONITOR)
+        }
+
+        private fun startForegroundService(context: Context, action: String) {
             val intent = Intent(context, OverPadOverlayService::class.java).apply {
-                action = ACTION_START
+                this.action = action
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (isMonitoringServiceStarted) {
+                context.startService(intent)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)
@@ -732,6 +768,26 @@ class OverPadOverlayService : Service() {
         }
 
         fun stop(context: Context) {
+            if (isMonitoringServiceStarted) {
+                runCatching {
+                    context.startService(Intent(context, OverPadOverlayService::class.java).apply {
+                        action = ACTION_STOP
+                    })
+                }
+            } else {
+                shutdown(context)
+            }
+        }
+
+        fun hide(context: Context) {
+            runCatching {
+                context.startService(Intent(context, OverPadOverlayService::class.java).apply {
+                    action = ACTION_HIDE
+                })
+            }
+        }
+
+        fun shutdown(context: Context) {
             context.stopService(Intent(context, OverPadOverlayService::class.java))
         }
 

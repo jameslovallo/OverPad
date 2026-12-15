@@ -72,6 +72,7 @@ class OverPadApplication : Application() {
     private var autoEnabledByAppPackage: String? = null
     private var suppressedAutoEnablePackage: String? = null
     private var manualOverrideForPackage: String? = null
+    private var isMainActivityVisible = false
 
     fun setAppInMultiWindow(inMultiWindow: Boolean) {
         _isAppInMultiWindow.value = inMultiWindow
@@ -147,9 +148,13 @@ class OverPadApplication : Application() {
                 if (presets.isNotEmpty()) {
                     cachedPresets = presets
                 }
+                val hadBindings = cachedBindings.isNotEmpty()
                 cachedBindings = bindings
                 defaultPresetId = prefDefaultId
                 updateMonitorLoopState(shouldRun = bindings.isNotEmpty() || isRunning)
+                if (hadBindings && bindings.isEmpty() && !isRunning && OverPadOverlayService.isMonitoringServiceStarted) {
+                    OverPadOverlayService.stop(this@OverPadApplication)
+                }
             }
         }
     }
@@ -166,12 +171,25 @@ class OverPadApplication : Application() {
             if (appPresetMonitorJob?.isActive != true) {
                 startAppPresetMonitor()
             }
+            ensureMonitorServiceStarted()
         } else {
             appPresetMonitorJob?.cancel()
             appPresetMonitorJob = null
             autoEnabledByAppPackage = null
             manualOverrideForPackage = null
         }
+    }
+
+    fun setMainActivityVisible(visible: Boolean) {
+        isMainActivityVisible = visible
+        updateMonitorLoopState(cachedBindings.isNotEmpty() || _overlayState.value.isRunning)
+    }
+
+    private fun ensureMonitorServiceStarted() {
+        if (!isMainActivityVisible || cachedBindings.isEmpty()) return
+        if (!foregroundAppMonitor.hasUsageAccessPermission() || !Settings.canDrawOverlays(this)) return
+        if (OverPadOverlayService.isMonitoringServiceStarted) return
+        runCatching { OverPadOverlayService.startMonitoring(this) }
     }
 
     fun triggerAppPresetCheck() {
@@ -223,7 +241,7 @@ class OverPadApplication : Application() {
                     )
                 }
                 shizukuBridge.refreshStatusAndAutoConnect()
-                OverPadOverlayService.start(this)
+                runCatching { OverPadOverlayService.start(this) }
             }
             return
         }
@@ -265,8 +283,7 @@ class OverPadApplication : Application() {
                     activePreset = defaultPreset
                 )
             }
-            shizukuBridge.setOverlayActive(false)
-            OverPadOverlayService.stop(this)
+            OverPadOverlayService.hide(this)
         } else if (currentPkg != runtime.detectedPackageName) {
             manualOverrideForPackage = null
             val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
@@ -310,6 +327,8 @@ class OverPadApplication : Application() {
         return physicalControllerMonitor.refresh()
     }
 
+    fun hasBoundAppBindings(): Boolean = cachedBindings.isNotEmpty()
+
     fun syncQuickActionNotification() {
         applicationScope.launch {
             val settings = repository.userSettingsFlow.first()
@@ -319,7 +338,7 @@ class OverPadApplication : Application() {
                     context = this@OverPadApplication,
                     presetName = runtime.activePreset.name
                 )
-            } else {
+            } else if (!OverPadOverlayService.isMonitoringServiceStarted || cachedBindings.isEmpty()) {
                 OverlayNotificationHelper.syncStandbyNotification(
                     context = this@OverPadApplication,
                     isOverlayRunning = false,

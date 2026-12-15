@@ -76,6 +76,29 @@ object OverlayNotificationHelper {
             .build()
     }
 
+    fun buildMonitoringNotification(context: Context): Notification {
+        ensureNotificationChannel(context)
+        val openAppIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_qs_gamepad)
+            .setContentTitle("OverPad Auto Launch")
+            .setContentText("Watching for bound games")
+            .setContentIntent(openAppIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
     fun buildStandbyNotification(context: Context, presetName: String): Notification {
         ensureNotificationChannel(context)
         val openAppIntent = PendingIntent.getActivity(

@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,5 +25,10 @@ class ExampleRobolectricTest {
 
     val active = com.example.overlay.OverlayNotificationHelper.buildActiveNotification(context, "FPS Pro")
     assertEquals("Disable", active.actions?.firstOrNull()?.title?.toString())
+
+    val monitoring = com.example.overlay.OverlayNotificationHelper.buildMonitoringNotification(context)
+    assertEquals("OverPad Auto Launch", monitoring.extras.getString(android.app.Notification.EXTRA_TITLE))
+    assertEquals("Watching for bound games", monitoring.extras.getString(android.app.Notification.EXTRA_TEXT))
+    assertTrue((monitoring.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0)
   }
 }
