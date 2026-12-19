@@ -34,7 +34,7 @@ class OverPadEngineTest {
         assertTrue(fps.leftMoveZoneEnabled)
         assertTrue(fps.fpsRightZoneEnabled)
         assertTrue(fps.triggerDragAimEnabled)
-        assertEquals(3.0f, fps.fpsLookSensitivity, 0.001f)
+        assertEquals(4.0f, fps.fpsLookSensitivity, 0.001f)
         assertEquals(0.5f, fps.opacity, 0.001f)
         assertEquals(40, fps.gridRows)
         assertFalse(fps.placementFor(ControlType.LEFT_STICK).visible)
@@ -54,7 +54,7 @@ class OverPadEngineTest {
         assertEquals("XBOX", xbox.name)
         assertEquals("", xbox.description)
         assertEquals(GridSnapper.DEFAULT_GRID_ROWS, xbox.gridRows)
-        assertEquals(5.0f, xbox.fpsLookSensitivity, 0.001f)
+        assertEquals(4.0f, xbox.fpsLookSensitivity, 0.001f)
         xbox.controls.forEach { placement ->
             assertTrue(placement.visible)
             assertEquals(1.0f, placement.scale, 0.0001f)
@@ -291,19 +291,19 @@ class OverPadEngineTest {
         val console = DefaultPresets.consoleFull()
         assertTrue(fps.triggerDragAimEnabled)
         assertTrue(console.triggerDragAimEnabled)
-        assertEquals(5.0f, com.example.xinput.TouchMouseLookFilter.DEFAULT_SENSITIVITY, 0.0001f)
-        assertEquals(3.0f, fps.fpsLookSensitivity, 0.0001f)
-        assertEquals(5.0f, console.fpsLookSensitivity, 0.0001f)
+        assertEquals(4.0f, com.example.xinput.TouchMouseLookFilter.DEFAULT_SENSITIVITY, 0.0001f)
+        assertEquals(4.0f, fps.fpsLookSensitivity, 0.0001f)
+        assertEquals(4.0f, console.fpsLookSensitivity, 0.0001f)
 
-        // 0. Perceptual 1-10 scale calibration:
-        //    - Step 3 matches legacy 6.0x threshold (21.3 / 6.0 = 3.55 dp)
+        // 0. Perceptual 1-10 displayed scale calibration (stored levels 0-9):
+        //    - Stored level 3 matches legacy 6.0x threshold (21.3 / 6.0 = 3.55 dp)
         //    - Each +1 step boosts perceptual turn speed by 25% (fullStickDp scales by 1 / 1.25)
         assertEquals(
             21.3f / 6.0f,
             com.example.xinput.TouchMouseLookFilter.fullStickDp(3.0f),
             0.0001f
         )
-        for (level in 1..9) {
+        for (level in 0..8) {
             val slowerDp = com.example.xinput.TouchMouseLookFilter.fullStickDp(level.toFloat())
             val fasterDp = com.example.xinput.TouchMouseLookFilter.fullStickDp((level + 1).toFloat())
             assertEquals(1.25f, slowerDp / fasterDp, 0.0001f)
@@ -346,17 +346,17 @@ class OverPadEngineTest {
         assertEquals(out60.first, out120.first, 0.025f)
         assertEquals(0f, out60.second, 0.001f)
 
-        // 3. Sensitivity clamps to [1, 10]
+        // 3. Sensitivity clamps to [0, 9] stored levels (displayed 1-10)
         val belowMin = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-            .onPointerMove(1.4f, 0f, 16L, sensitivity = 0.2f, antiDeadzone = 0.14f)
+            .onPointerMove(1.4f, 0f, 16L, sensitivity = -2.0f, antiDeadzone = 0.14f)
         val atMin = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-            .onPointerMove(1.4f, 0f, 16L, sensitivity = 1.0f, antiDeadzone = 0.14f)
+            .onPointerMove(1.4f, 0f, 16L, sensitivity = 0.0f, antiDeadzone = 0.14f)
         assertEquals(atMin.first, belowMin.first, 0.001f)
 
         val aboveMax = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
             .onPointerMove(1.4f, 0f, 16L, sensitivity = 12.5f, antiDeadzone = 0.14f)
         val atMax = com.example.xinput.TouchMouseLookFilter().apply { onPointerDown(0L) }
-            .onPointerMove(1.4f, 0f, 16L, sensitivity = 10.0f, antiDeadzone = 0.14f)
+            .onPointerMove(1.4f, 0f, 16L, sensitivity = 9.0f, antiDeadzone = 0.14f)
         assertEquals(atMax.first, aboveMax.first, 0.001f)
         assertTrue(atMax.first > atMin.first)
 
@@ -628,12 +628,15 @@ class OverPadEngineTest {
         assertEquals(1.00f, GridSnapper.snapOpacity(1.20f), 0.0001f)
 
         assertEquals(3.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(2.58f), 0.0001f)
-        assertEquals(1.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(0.40f), 0.0001f)
+        assertEquals(0.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(0.40f), 0.0001f)
         assertEquals(5.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(5.0f), 0.0001f)
         assertEquals(7.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(7.40f), 0.0001f)
-        assertEquals(10.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(12.50f), 0.0001f)
-        assertEquals("5 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(5.0f))
-        assertEquals("3 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(2.58f))
+        assertEquals(9.0f, com.example.xinput.TouchMouseLookFilter.snapSensitivity(12.50f), 0.0001f)
+        assertEquals("1 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(0.0f))
+        assertEquals("5 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(4.0f))
+        assertEquals("6 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(5.0f))
+        assertEquals("4 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(2.58f))
+        assertEquals("10 / 10", com.example.xinput.TouchMouseLookFilter.formatSensitivityLabel(9.0f))
 
         assertEquals(0.14f, com.example.xinput.TouchMouseLookFilter.snapAntiDeadzone(0.149f), 0.0001f)
         assertEquals(0.00f, com.example.xinput.TouchMouseLookFilter.snapAntiDeadzone(-0.10f), 0.0001f)

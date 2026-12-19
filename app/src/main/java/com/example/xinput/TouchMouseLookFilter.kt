@@ -9,8 +9,9 @@ import kotlin.math.roundToInt
  * Translates touchscreen swipe deltas (`dp`) into smooth, frame-rate-independent,
  * mobile-shooter Right Thumbstick (RX, RY) output using a VSync-paced spring anchor.
  *
- * Sensitivity uses a 10-step perceptual (logarithmic) scale from 1 to 10 (default = 5):
- * - Level 3 matches the legacy 6.0x full-deflection threshold (`21.3 / 6.0 = 3.55 dp`).
+ * Sensitivity stores a 10-step perceptual (logarithmic) level from 0 to 9, shown as 1 to 10
+ * (default stored level = 4, shown as 5):
+ * - Stored level 3 matches the legacy 6.0x full-deflection threshold (`21.3 / 6.0 = 3.55 dp`).
  * - Each +1 step increases perceptual turn speed by 25% (`fullStickDp` scales by `1.25^-1`).
  *
  * Feel shaping on top of the scale:
@@ -205,11 +206,12 @@ class TouchMouseLookFilter {
     }
 
     companion object {
-        const val MIN_SENSITIVITY = 1.0f
-        const val MAX_SENSITIVITY = 10.0f
-        const val DEFAULT_SENSITIVITY = 5.0f
+        const val MIN_SENSITIVITY = 0.0f
+        const val MAX_SENSITIVITY = 9.0f
+        const val DEFAULT_SENSITIVITY = 4.0f
         const val SENSITIVITY_STEP = 1.0f
         const val SENSITIVITY_STEPS = 8
+        const val SENSITIVITY_LABEL_COUNT = 10
 
         const val DEFAULT_ANTI_DEADZONE = 0.14f
         const val MIN_ANTI_DEADZONE = 0.00f
@@ -252,8 +254,8 @@ class TouchMouseLookFilter {
         }
 
         fun formatSensitivityLabel(sensitivity: Float): String {
-            val level = snapSensitivity(sensitivity).toInt()
-            return "$level / ${MAX_SENSITIVITY.toInt()}"
+            val level = snapSensitivity(sensitivity).toInt() + 1
+            return "$level / $SENSITIVITY_LABEL_COUNT"
         }
 
         fun snapAntiDeadzone(rawAntiDeadzone: Float): Float {
