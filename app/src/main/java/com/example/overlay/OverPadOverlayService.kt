@@ -158,6 +158,9 @@ class OverPadOverlayService : Service() {
                 isServiceRunning = true
                 app.updateOverlayState { it.copy(isRunning = true, isOverlaySettingsOpen = false, isOverlayEditMode = false) }
                 app.shizukuBridge.refreshStatusAndAutoConnect()
+                // onCreate() ran with isRunning=false when the service started as a background
+                // monitor, so mark the bridge active here to create/resume the spoofed gamepad.
+                app.shizukuBridge.setOverlayActive(true)
                 startForegroundCompat(app.overlayState.value.activePreset.name, isOverlayActive = true)
                 orientationWaitTimedOut = false
                 orientationWaitJob?.cancel()
