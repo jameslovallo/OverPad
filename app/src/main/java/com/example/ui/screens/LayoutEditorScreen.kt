@@ -414,14 +414,14 @@ private fun EditorSectionContent(
 
             EditorSection.STICKS -> SticksPanel(
                 preset = preset,
+                antiDeadzone = antiDeadzone,
+                onUpdateAntiDeadzone = onUpdateAntiDeadzone,
                 onUpdatePreset = onUpdatePreset
             )
 
             EditorSection.CANVAS -> CanvasPanel(
                 preset = preset,
                 previewCols = previewCols,
-                antiDeadzone = antiDeadzone,
-                onUpdateAntiDeadzone = onUpdateAntiDeadzone,
                 onUpdatePreset = onUpdatePreset
             )
         }

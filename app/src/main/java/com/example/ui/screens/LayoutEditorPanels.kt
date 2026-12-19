@@ -562,6 +562,8 @@ private fun ControlSelectorRow(
 @Composable
 internal fun SticksPanel(
     preset: ControllerPreset,
+    antiDeadzone: Float,
+    onUpdateAntiDeadzone: (Float) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -573,11 +575,53 @@ internal fun SticksPanel(
             onUpdatePreset = onUpdatePreset
         )
         Spacer(Modifier.height(4.dp))
+        ExpressiveSectionGroupHeader(title = "Left Touch Zone")
+        ExpressiveGroupedStack {
+            item(isFirst = true, isLast = true) {
+                ExpressiveSwitchItem(
+                    icon = Icons.Default.SwipeLeft,
+                    title = "Left-Half Screen Move",
+                    subtitle = "Touch anywhere on the left half to move",
+                    checked = preset.leftMoveZoneEnabled,
+                    onCheckedChange = { enabled ->
+                        val updatedControls = preset.controls.map {
+                            if (it.type == ControlType.LEFT_STICK) it.copy(visible = !enabled) else it
+                        }
+                        onUpdatePreset(
+                            preset.copy(
+                                leftMoveZoneEnabled = enabled,
+                                controls = updatedControls
+                            )
+                        )
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         ExpressiveSectionGroupHeader(title = "Right Stick")
         ControlInspectorPanel(
             preset = preset,
             selectedControl = ControlType.RIGHT_STICK,
             selectedPlacement = preset.placementFor(ControlType.RIGHT_STICK),
+            onUpdatePreset = onUpdatePreset
+        )
+        Spacer(Modifier.height(4.dp))
+        ExpressiveSectionGroupHeader(title = "Right Touch Zone")
+        ExpressiveGroupedStack {
+            item(isFirst = true, isLast = true) {
+                ExpressiveSwitchItem(
+                    icon = Icons.Default.SwipeRight,
+                    title = "Right-Half Screen Look",
+                    subtitle = "Swipe anywhere on the right half to aim",
+                    checked = preset.fpsRightZoneEnabled,
+                    onCheckedChange = { onUpdatePreset(preset.copy(fpsRightZoneEnabled = it)) }
+                )
+            }
+        }
+        AimControlPanel(
+            preset = preset,
+            antiDeadzone = antiDeadzone,
+            onUpdateAntiDeadzone = onUpdateAntiDeadzone,
             onUpdatePreset = onUpdatePreset
         )
     }
@@ -587,8 +631,6 @@ internal fun SticksPanel(
 internal fun CanvasPanel(
     preset: ControllerPreset,
     previewCols: Int,
-    antiDeadzone: Float,
-    onUpdateAntiDeadzone: (Float) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -596,13 +638,6 @@ internal fun CanvasPanel(
         CanvasSettingsPanel(
             preset = preset,
             previewCols = previewCols,
-            onUpdatePreset = onUpdatePreset
-        )
-        Spacer(Modifier.height(4.dp))
-        TouchAimPanel(
-            preset = preset,
-            antiDeadzone = antiDeadzone,
-            onUpdateAntiDeadzone = onUpdateAntiDeadzone,
             onUpdatePreset = onUpdatePreset
         )
     }
@@ -815,7 +850,7 @@ internal fun CanvasSettingsPanel(
 }
 
 @Composable
-internal fun TouchAimPanel(
+private fun AimControlPanel(
     preset: ControllerPreset,
     antiDeadzone: Float,
     onUpdateAntiDeadzone: (Float) -> Unit,
@@ -825,99 +860,64 @@ internal fun TouchAimPanel(
         preset.triggerDragAimEnabled ||
         preset.category == PresetCategory.FPS
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ExpressiveSectionGroupHeader(title = "Touch Zones")
+    AnimatedVisibility(
+        visible = showAimTuning,
+        enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+            expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+        exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+            shrinkVertically(spring(stiffness = Spring.StiffnessMedium))
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(4.dp))
+            ExpressiveSectionGroupHeader(title = "Aim Control")
 
-        ExpressiveGroupedStack {
-            item(isFirst = true, isLast = false) {
-                ExpressiveSwitchItem(
-                    icon = Icons.Default.SwipeLeft,
-                    title = "Left-Half Screen Move",
-                    subtitle = "Touch anywhere on the left half to move",
-                    checked = preset.leftMoveZoneEnabled,
-                    onCheckedChange = { enabled ->
-                        val updatedControls = preset.controls.map {
-                            if (it.type == ControlType.LEFT_STICK) it.copy(visible = !enabled) else it
-                        }
-                        onUpdatePreset(
-                            preset.copy(
-                                leftMoveZoneEnabled = enabled,
-                                controls = updatedControls
+            val clampedSensitivity = TouchMouseLookFilter.snapSensitivity(preset.fpsLookSensitivity)
+            ExpressiveGroupedStack {
+                item(isFirst = true, isLast = false) {
+                    ExpressiveSliderItem(
+                        icon = Icons.Default.Tune,
+                        title = "Look Sensitivity",
+                        subtitle = "Perceptual 1–10 look speed (5 default)",
+                        valueText = TouchMouseLookFilter.formatSensitivityLabel(clampedSensitivity),
+                        value = clampedSensitivity,
+                        valueRange = TouchMouseLookFilter.MIN_SENSITIVITY..TouchMouseLookFilter.MAX_SENSITIVITY,
+                        steps = TouchMouseLookFilter.SENSITIVITY_STEPS,
+                        onValueChange = { raw ->
+                            onUpdatePreset(
+                                preset.copy(fpsLookSensitivity = TouchMouseLookFilter.snapSensitivity(raw))
                             )
-                        )
-                    }
-                )
-            }
+                        },
+                        sliderTag = "look_sensitivity_slider"
+                    )
+                }
 
-            item(isFirst = false, isLast = true) {
-                ExpressiveSwitchItem(
-                    icon = Icons.Default.SwipeRight,
-                    title = "Right-Half Screen Look",
-                    subtitle = "Swipe anywhere on the right half to aim",
-                    checked = preset.fpsRightZoneEnabled,
-                    onCheckedChange = { onUpdatePreset(preset.copy(fpsRightZoneEnabled = it)) }
-                )
-            }
-        }
+                item(isFirst = false, isLast = false) {
+                    ExpressiveSliderItem(
+                        icon = Icons.Rounded.CenterFocusStrong,
+                        title = "Deadzone Boost",
+                        subtitle = "Overcomes game stick deadzones on micro-aim",
+                        valueText = "${(antiDeadzone * 100).roundToInt()}%",
+                        value = antiDeadzone.coerceIn(
+                            TouchMouseLookFilter.MIN_ANTI_DEADZONE,
+                            TouchMouseLookFilter.MAX_ANTI_DEADZONE
+                        ),
+                        valueRange = TouchMouseLookFilter.MIN_ANTI_DEADZONE..TouchMouseLookFilter.MAX_ANTI_DEADZONE,
+                        steps = TouchMouseLookFilter.ANTI_DEADZONE_STEPS,
+                        onValueChange = { raw ->
+                            onUpdateAntiDeadzone(TouchMouseLookFilter.snapAntiDeadzone(raw))
+                        },
+                        sliderTag = "deadzone_boost_slider"
+                    )
+                }
 
-        AnimatedVisibility(
-            visible = showAimTuning,
-            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
-            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                shrinkVertically(spring(stiffness = Spring.StiffnessMedium))
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveSectionGroupHeader(title = "Aim Calibration")
-
-                val clampedSensitivity = TouchMouseLookFilter.snapSensitivity(preset.fpsLookSensitivity)
-                ExpressiveGroupedStack {
-                    item(isFirst = true, isLast = false) {
-                        ExpressiveSliderItem(
-                            icon = Icons.Default.Tune,
-                            title = "Look Sensitivity",
-                            subtitle = "Perceptual 1–10 look speed (5 default)",
-                            valueText = TouchMouseLookFilter.formatSensitivityLabel(clampedSensitivity),
-                            value = clampedSensitivity,
-                            valueRange = TouchMouseLookFilter.MIN_SENSITIVITY..TouchMouseLookFilter.MAX_SENSITIVITY,
-                            steps = TouchMouseLookFilter.SENSITIVITY_STEPS,
-                            onValueChange = { raw ->
-                                onUpdatePreset(
-                                    preset.copy(fpsLookSensitivity = TouchMouseLookFilter.snapSensitivity(raw))
-                                )
-                            },
-                            sliderTag = "look_sensitivity_slider"
-                        )
-                    }
-
-                    item(isFirst = false, isLast = false) {
-                        ExpressiveSliderItem(
-                            icon = Icons.Rounded.CenterFocusStrong,
-                            title = "Deadzone Boost",
-                            subtitle = "Overcomes game stick deadzones on micro-aim",
-                            valueText = "${(antiDeadzone * 100).roundToInt()}%",
-                            value = antiDeadzone.coerceIn(
-                                TouchMouseLookFilter.MIN_ANTI_DEADZONE,
-                                TouchMouseLookFilter.MAX_ANTI_DEADZONE
-                            ),
-                            valueRange = TouchMouseLookFilter.MIN_ANTI_DEADZONE..TouchMouseLookFilter.MAX_ANTI_DEADZONE,
-                            steps = TouchMouseLookFilter.ANTI_DEADZONE_STEPS,
-                            onValueChange = { raw ->
-                                onUpdateAntiDeadzone(TouchMouseLookFilter.snapAntiDeadzone(raw))
-                            },
-                            sliderTag = "deadzone_boost_slider"
-                        )
-                    }
-
-                    item(isFirst = false, isLast = true) {
-                        ExpressiveSwitchItem(
-                            icon = Icons.Rounded.SwapVert,
-                            title = "Invert Right Y",
-                            subtitle = "Flip vertical camera look direction",
-                            checked = preset.invertRightY,
-                            onCheckedChange = { onUpdatePreset(preset.copy(invertRightY = it)) }
-                        )
-                    }
+                item(isFirst = false, isLast = true) {
+                    ExpressiveSwitchItem(
+                        icon = Icons.Rounded.SwapVert,
+                        title = "Invert Right Y",
+                        subtitle = "Flip vertical camera look direction",
+                        checked = preset.invertRightY,
+                        onCheckedChange = { onUpdatePreset(preset.copy(invertRightY = it)) }
+                    )
                 }
             }
         }
