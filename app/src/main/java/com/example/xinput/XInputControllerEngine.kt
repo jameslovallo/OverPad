@@ -2,9 +2,12 @@ package com.example.xinput
 
 import android.view.KeyEvent
 import com.example.model.ControlType
+import com.example.model.SPRINT_BUTTON_CONTROLS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +17,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import kotlin.math.abs
+import kotlin.math.hypot
 
 data class DPadDirectionState(
     val up: Boolean = false,
@@ -38,7 +42,9 @@ enum class DriverCapabilityStatus(val title: String, val detail: String) {
  * Simultaneously merges Left Stick, Right Stick, FPS Right-Side Look Drag,
  * LT/RT Trigger Hold+Drag Aim, D-Pad, and fixed gamepad buttons without pointer conflicts.
  */
-class XInputControllerEngine {
+class XInputControllerEngine(
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
 
@@ -63,6 +69,11 @@ class XInputControllerEngine {
     private var dpad = DPadDirectionState()
     private val pressedControls = mutableSetOf<ControlType>()
     private var packetCounter = 0L
+
+    private var sprintButton: ControlType? = null
+    private var sprintActive = false
+    private var sprintForwardSinceMs = -1L
+    private var sprintHoldJob: Job? = null
 
     @Volatile
     private var udpEnabled = false
@@ -96,6 +107,19 @@ class XInputControllerEngine {
         if (!enabled) {
             runCatching { udpSocket?.close() }
             udpSocket = null
+        }
+    }
+
+    fun configureSprintButton(button: ControlType?) {
+        val safe = button?.takeIf { it in SPRINT_BUTTON_CONTROLS }
+        synchronized(lock) {
+            if (sprintButton == safe) return
+            sprintHoldJob?.cancel()
+            sprintHoldJob = null
+            sprintButton = safe
+            sprintActive = false
+            sprintForwardSinceMs = -1L
+            publishLocked()
         }
     }
 
@@ -193,6 +217,10 @@ class XInputControllerEngine {
             rtDragStickY = 0f
             dpad = DPadDirectionState()
             pressedControls.clear()
+            sprintHoldJob?.cancel()
+            sprintHoldJob = null
+            sprintActive = false
+            sprintForwardSinceMs = -1L
             publishLocked()
         }
     }
@@ -202,6 +230,8 @@ class XInputControllerEngine {
         val combinedLY = (directLeftStickY + leftZoneStickY).coerceIn(-1f, 1f)
         val combinedRX = (directRightStickX + fpsZoneStickX + ltDragStickX + rtDragStickX).coerceIn(-1f, 1f)
         val combinedRY = (directRightStickY + fpsZoneStickY + ltDragStickY + rtDragStickY).coerceIn(-1f, 1f)
+
+        updateSprintStateLocked(combinedLX, combinedLY)
 
         var mask = 0
         val keys = mutableSetOf<Int>()
@@ -263,6 +293,51 @@ class XInputControllerEngine {
             mask = mask or XInputState.XINPUT_GAMEPAD_Y
             keys += KeyEvent.KEYCODE_BUTTON_Y
         }
+        if (sprintActive) {
+            when (sprintButton) {
+                ControlType.BUTTON_A -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_A
+                    keys += KeyEvent.KEYCODE_BUTTON_A
+                }
+                ControlType.BUTTON_B -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_B
+                    keys += KeyEvent.KEYCODE_BUTTON_B
+                }
+                ControlType.BUTTON_X -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_X
+                    keys += KeyEvent.KEYCODE_BUTTON_X
+                }
+                ControlType.BUTTON_Y -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_Y
+                    keys += KeyEvent.KEYCODE_BUTTON_Y
+                }
+                ControlType.BUTTON_LB -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_LEFT_SHOULDER
+                    keys += KeyEvent.KEYCODE_BUTTON_L1
+                }
+                ControlType.BUTTON_RB -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_RIGHT_SHOULDER
+                    keys += KeyEvent.KEYCODE_BUTTON_R1
+                }
+                ControlType.BUTTON_L3 -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_LEFT_THUMB
+                    keys += KeyEvent.KEYCODE_BUTTON_THUMBL
+                }
+                ControlType.BUTTON_R3 -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_RIGHT_THUMB
+                    keys += KeyEvent.KEYCODE_BUTTON_THUMBR
+                }
+                ControlType.BUTTON_BACK -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_BACK
+                    keys += KeyEvent.KEYCODE_BUTTON_SELECT
+                }
+                ControlType.BUTTON_START -> {
+                    mask = mask or XInputState.XINPUT_GAMEPAD_START
+                    keys += KeyEvent.KEYCODE_BUTTON_START
+                }
+                else -> Unit
+            }
+        }
 
         val ltDown = ControlType.TRIGGER_LT in pressedControls
         val rtDown = ControlType.TRIGGER_RT in pressedControls
@@ -287,6 +362,7 @@ class XInputControllerEngine {
         if (abs(fpsZoneStickX) > 0.02f || abs(fpsZoneStickY) > 0.02f) sources += "FPS Look Zone"
         if (ltDown && (abs(ltDragStickX) > 0.02f || abs(ltDragStickY) > 0.02f)) sources += "LT+Drag Aim"
         if (rtDown && (abs(rtDragStickX) > 0.02f || abs(rtDragStickY) > 0.02f)) sources += "RT+Drag Aim"
+        if (sprintActive) sources += "Sprint Button"
 
         packetCounter += 1L
         val next = XInputState(
@@ -322,5 +398,57 @@ class XInputControllerEngine {
                 }
             }
         }
+    }
+
+    private fun updateSprintStateLocked(lx: Float, ly: Float) {
+        val button = sprintButton
+        if (button == null) {
+            sprintHoldJob?.cancel()
+            sprintHoldJob = null
+            sprintForwardSinceMs = -1L
+            sprintActive = false
+            return
+        }
+        val neutral = hypot(lx, ly) <= SPRINT_NEUTRAL_THRESHOLD
+        val backward = ly >= SPRINT_BACKWARD_THRESHOLD
+        if (neutral || backward) {
+            sprintHoldJob?.cancel()
+            sprintHoldJob = null
+            sprintForwardSinceMs = -1L
+            sprintActive = false
+            return
+        }
+        if (sprintActive) return
+        if (ly <= SPRINT_FORWARD_THRESHOLD) {
+            val now = clockMs()
+            if (sprintForwardSinceMs < 0L) {
+                sprintForwardSinceMs = now
+                sprintHoldJob?.cancel()
+                sprintHoldJob = scope.launch {
+                    delay(SPRINT_HOLD_MS)
+                    synchronized(lock) {
+                        if (sprintButton != null && sprintForwardSinceMs >= 0L && !sprintActive) {
+                            sprintActive = true
+                            publishLocked()
+                        }
+                    }
+                }
+            } else if (now - sprintForwardSinceMs >= SPRINT_HOLD_MS) {
+                sprintHoldJob?.cancel()
+                sprintHoldJob = null
+                sprintActive = true
+            }
+        } else {
+            sprintHoldJob?.cancel()
+            sprintHoldJob = null
+            sprintForwardSinceMs = -1L
+        }
+    }
+
+    companion object {
+        const val SPRINT_FORWARD_THRESHOLD = -0.85f
+        const val SPRINT_BACKWARD_THRESHOLD = 0.15f
+        const val SPRINT_NEUTRAL_THRESHOLD = 0.12f
+        const val SPRINT_HOLD_MS = 1500L
     }
 }

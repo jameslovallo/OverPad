@@ -3,6 +3,7 @@ package com.example.data
 import com.example.model.AppPresetBinding
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
+import com.example.model.SPRINT_BUTTON_CONTROLS
 import com.example.xinput.TouchMouseLookFilter
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -104,6 +105,7 @@ object ProfileBackupCodec {
                 TouchMouseLookFilter.MIN_SENSITIVITY,
                 TouchMouseLookFilter.MAX_SENSITIVITY
             ),
+            sprintButton = preset.sprintButton?.takeIf { it in SPRINT_BUTTON_CONTROLS },
             controls = preset.controls.map { placement ->
                 placement.copy(
                     xFraction = placement.xFraction.coerceIn(0.03f, 0.97f),

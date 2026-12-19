@@ -352,6 +352,10 @@ class OverPadApplication : Application() {
     }
 
     fun updateOverlayState(transform: (OverlayRuntimeState) -> OverlayRuntimeState) {
-        _overlayState.value = transform(_overlayState.value)
+        val next = transform(_overlayState.value)
+        _overlayState.value = next
+        if (::xInputEngine.isInitialized) {
+            xInputEngine.configureSprintButton(next.activePreset.sprintButton)
+        }
     }
 }

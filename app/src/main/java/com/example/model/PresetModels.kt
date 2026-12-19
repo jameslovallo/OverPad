@@ -45,6 +45,7 @@ data class ControllerPreset(
     val fpsLookSensitivity: Float = TouchMouseLookFilter.DEFAULT_SENSITIVITY,
     val triggerDragAimEnabled: Boolean = true,
     val invertRightY: Boolean = false,
+    val sprintButton: ControlType? = null,
     val controls: List<ControlPlacement>
 ) {
     fun placementFor(type: ControlType): ControlPlacement {

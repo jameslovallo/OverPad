@@ -33,7 +33,8 @@ data class PresetEntity(
     val triggerDragRadiusDp: Float,
     val invertRightY: Boolean,
     val controlsJson: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val sprintButton: String? = null
 )
 
 @Entity(tableName = "app_bindings")
@@ -82,6 +83,9 @@ fun PresetEntity.toDomain(): ControllerPreset {
         ),
         triggerDragAimEnabled = triggerDragAimEnabled,
         invertRightY = invertRightY,
+        sprintButton = sprintButton?.let { name ->
+            runCatching { com.example.model.ControlType.valueOf(name) }.getOrNull()
+        },
         controls = PresetJsonMapper.fromJson(controlsJson)
     )
 }
@@ -109,7 +113,8 @@ fun ControllerPreset.toEntity(): PresetEntity = PresetEntity(
     triggerDragRadiusDp = 56f,
     invertRightY = invertRightY,
     controlsJson = PresetJsonMapper.toJson(controls),
-    updatedAt = System.currentTimeMillis()
+    updatedAt = System.currentTimeMillis(),
+    sprintButton = sprintButton?.name
 )
 
 class OverPadTypeConverters {

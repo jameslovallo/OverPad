@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +26,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwipeLeft
@@ -42,6 +46,8 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.rounded.AdsClick
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -57,6 +63,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +85,7 @@ import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
+import com.example.model.SPRINT_BUTTON_CONTROLS
 import com.example.ui.gamepad.GamepadControlIcon
 import com.example.ui.gamepad.hasCustomIcon
 import com.example.ui.theme.GamepadButtonFontFamily
@@ -86,10 +96,17 @@ internal enum class EditorSection(
     val label: String,
     val icon: ImageVector
 ) {
-    CONTROL("Control", Icons.Default.TouchApp),
-    CANVAS("Canvas", Icons.Default.GridOn),
-    TOUCH_AIM("Touch & Aim", Icons.Default.Tune)
+    BUTTONS("Buttons", Icons.Default.Gamepad),
+    STICKS("Sticks", Icons.Default.TouchApp),
+    CANVAS("Canvas", Icons.Default.GridOn)
 }
+
+internal fun sectionForControl(control: ControlType): EditorSection =
+    if (control == ControlType.LEFT_STICK || control == ControlType.RIGHT_STICK) {
+        EditorSection.STICKS
+    } else {
+        EditorSection.BUTTONS
+    }
 
 @Composable
 internal fun ExpressiveSectionBar(
@@ -288,8 +305,16 @@ internal fun ControlInspectorPanel(
         }
 
         // Grouped Control Customization Cards
+        val hasTriggerAimControls = selectedControl.supportsDragAim
+        val isLeftStick = selectedControl == ControlType.LEFT_STICK
         ExpressiveGroupedStack {
-            item(isFirst = true, isLast = !selectedControl.supportsShape && !selectedControl.supportsToggle) {
+            item(
+                isFirst = true,
+                isLast = !selectedControl.supportsShape &&
+                    !selectedControl.supportsToggle &&
+                    !hasTriggerAimControls &&
+                    !isLeftStick
+            ) {
                 ExpressiveSliderItem(
                     icon = Icons.Default.AspectRatio,
                     title = "Control Size",
@@ -305,8 +330,17 @@ internal fun ControlInspectorPanel(
                 )
             }
 
+            if (isLeftStick) {
+                item(isFirst = false, isLast = true) {
+                    SprintButtonDropdown(
+                        preset = preset,
+                        onUpdatePreset = onUpdatePreset
+                    )
+                }
+            }
+
             if (selectedControl.supportsShape) {
-                item(isFirst = false, isLast = !selectedControl.supportsToggle) {
+                item(isFirst = false, isLast = !selectedControl.supportsToggle && !hasTriggerAimControls) {
                     val currentShape = selectedPlacement.resolvedShape()
                     Column(
                         modifier = Modifier
@@ -401,7 +435,7 @@ internal fun ControlInspectorPanel(
             }
 
             if (selectedControl.supportsToggle) {
-                item(isFirst = false, isLast = true) {
+                item(isFirst = false, isLast = !hasTriggerAimControls) {
                     ExpressiveSwitchItem(
                         icon = Icons.Rounded.CenterFocusStrong,
                         title = "Toggle Mode",
@@ -413,6 +447,242 @@ internal fun ControlInspectorPanel(
                             )
                         },
                         switchTag = "control_toggle_switch"
+                    )
+                }
+            }
+
+            if (hasTriggerAimControls) {
+                item(isFirst = false, isLast = true) {
+                    ExpressiveSwitchItem(
+                        icon = Icons.Rounded.AdsClick,
+                        title = "Trigger Swipe Look (LT / RT)",
+                        subtitle = "Swipe while holding this trigger to track targets",
+                        checked = preset.triggerDragAimEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdatePreset(preset.copy(triggerDragAimEnabled = enabled))
+                        },
+                        switchTag = "trigger_drag_aim_switch"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ButtonsPanel(
+    preset: ControllerPreset,
+    selectedControl: ControlType,
+    onSelectControl: (ControlType) -> Unit,
+    onUpdatePreset: (ControllerPreset) -> Unit
+) {
+    val buttonControls = remember {
+        ControlType.entries.filter { it != ControlType.LEFT_STICK && it != ControlType.RIGHT_STICK }
+    }
+    val activeButton = selectedControl.takeIf { it in buttonControls }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ControlSelectorRow(
+            controls = buttonControls,
+            selected = activeButton,
+            onSelect = onSelectControl
+        )
+        if (activeButton != null) {
+            ControlInspectorPanel(
+                preset = preset,
+                selectedControl = activeButton,
+                selectedPlacement = preset.placementFor(activeButton),
+                onUpdatePreset = onUpdatePreset
+            )
+        }
+    }
+}
+
+@Composable
+private fun ControlSelectorRow(
+    controls: List<ControlType>,
+    selected: ControlType?,
+    onSelect: (ControlType) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        controls.forEach { control ->
+            val isSelected = control == selected
+            Surface(
+                onClick = { onSelect(control) },
+                shape = RoundedCornerShape(16.dp),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                contentColor = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("editor_control_chip_${control.name.lowercase()}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    ControlGlyphBadge(
+                        controlType = control,
+                        containerColor = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        badgeSize = 28.dp,
+                        iconSize = 16.dp
+                    )
+                    Text(
+                        text = control.shortLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SticksPanel(
+    preset: ControllerPreset,
+    onUpdatePreset: (ControllerPreset) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ExpressiveSectionGroupHeader(title = "Left Stick")
+        ControlInspectorPanel(
+            preset = preset,
+            selectedControl = ControlType.LEFT_STICK,
+            selectedPlacement = preset.placementFor(ControlType.LEFT_STICK),
+            onUpdatePreset = onUpdatePreset
+        )
+        Spacer(Modifier.height(4.dp))
+        ExpressiveSectionGroupHeader(title = "Right Stick")
+        ControlInspectorPanel(
+            preset = preset,
+            selectedControl = ControlType.RIGHT_STICK,
+            selectedPlacement = preset.placementFor(ControlType.RIGHT_STICK),
+            onUpdatePreset = onUpdatePreset
+        )
+    }
+}
+
+@Composable
+internal fun CanvasPanel(
+    preset: ControllerPreset,
+    previewCols: Int,
+    antiDeadzone: Float,
+    onUpdateAntiDeadzone: (Float) -> Unit,
+    onUpdatePreset: (ControllerPreset) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ExpressiveSectionGroupHeader(title = "Canvas")
+        CanvasSettingsPanel(
+            preset = preset,
+            previewCols = previewCols,
+            onUpdatePreset = onUpdatePreset
+        )
+        Spacer(Modifier.height(4.dp))
+        TouchAimPanel(
+            preset = preset,
+            antiDeadzone = antiDeadzone,
+            onUpdateAntiDeadzone = onUpdateAntiDeadzone,
+            onUpdatePreset = onUpdatePreset
+        )
+    }
+}
+
+@Composable
+private fun SprintButtonDropdown(
+    preset: ControllerPreset,
+    onUpdatePreset: (ControllerPreset) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Sprint button",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Hold left stick fully forward for 1.5 seconds to hold this button. Release the stick or pull backward to release it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                onClick = { expanded = true },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("sprint_button_dropdown")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = preset.sprintButton?.displayName ?: "None",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Select sprint button",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("None") },
+                    onClick = {
+                        expanded = false
+                        onUpdatePreset(preset.copy(sprintButton = null))
+                    },
+                    modifier = Modifier.testTag("sprint_button_option_none")
+                )
+                SPRINT_BUTTON_CONTROLS.forEach { control ->
+                    DropdownMenuItem(
+                        text = { Text(control.displayName) },
+                        onClick = {
+                            expanded = false
+                            onUpdatePreset(preset.copy(sprintButton = control))
+                        },
+                        modifier = Modifier.testTag(
+                            "sprint_button_option_${control.name.lowercase()}"
+                        )
                     )
                 }
             }
@@ -579,23 +849,13 @@ internal fun TouchAimPanel(
                 )
             }
 
-            item(isFirst = false, isLast = false) {
+            item(isFirst = false, isLast = true) {
                 ExpressiveSwitchItem(
                     icon = Icons.Default.SwipeRight,
                     title = "Right-Half Screen Look",
                     subtitle = "Swipe anywhere on the right half to aim",
                     checked = preset.fpsRightZoneEnabled,
                     onCheckedChange = { onUpdatePreset(preset.copy(fpsRightZoneEnabled = it)) }
-                )
-            }
-
-            item(isFirst = false, isLast = true) {
-                ExpressiveSwitchItem(
-                    icon = Icons.Rounded.AdsClick,
-                    title = "Trigger Swipe Look (LT / RT)",
-                    subtitle = "Swipe while holding triggers to track targets",
-                    checked = preset.triggerDragAimEnabled,
-                    onCheckedChange = { onUpdatePreset(preset.copy(triggerDragAimEnabled = it)) }
                 )
             }
         }

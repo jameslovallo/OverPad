@@ -115,7 +115,7 @@ fun LayoutEditorScreen(
     var showDuplicateDialog by remember { mutableStateOf(false) }
     var duplicateName by remember { mutableStateOf("") }
     var showHiddenSheet by remember { mutableStateOf(false) }
-    var activeSection by rememberSaveable { mutableStateOf(EditorSection.CONTROL) }
+    var activeSection by rememberSaveable { mutableStateOf(EditorSection.BUTTONS) }
     var activeDragPos by remember { mutableStateOf<Pair<ControlType, Pair<Float, Float>>?>(null) }
 
     val hiddenControls = remember(preset) {
@@ -171,14 +171,14 @@ fun LayoutEditorScreen(
                 val target = preset.placementFor(type)
                 onUpdatePreset(preset.updatePlacement(target.copy(visible = true)))
                 onSelectControl(type)
-                activeSection = EditorSection.CONTROL
+                activeSection = sectionForControl(type)
                 if (hiddenControls.size <= 1) {
                     showHiddenSheet = false
                 }
             },
             onInspectGhostControl = { type ->
                 onSelectControl(type)
-                activeSection = EditorSection.CONTROL
+                activeSection = sectionForControl(type)
                 showHiddenSheet = false
             },
             onDismiss = { showHiddenSheet = false }
@@ -287,7 +287,7 @@ fun LayoutEditorScreen(
                             hiddenControlsCount = hiddenControls.size,
                             onDragPositionChanged = { activeDragPos = it },
                             onSelectControl = onSelectControl,
-                            onTapControlToInspect = { activeSection = EditorSection.CONTROL },
+                            onTapControlToInspect = { type -> activeSection = sectionForControl(type) },
                             onUpdatePreset = onUpdatePreset,
                             onOpenHiddenControls = { showHiddenSheet = true }
                         )
@@ -318,6 +318,7 @@ fun LayoutEditorScreen(
                                 selectedPlacement = selectedPlacement,
                                 previewCols = previewCols,
                                 antiDeadzone = antiDeadzone,
+                                onSelectControl = onSelectControl,
                                 onUpdateAntiDeadzone = onUpdateAntiDeadzone,
                                 onUpdatePreset = onUpdatePreset
                             )
@@ -343,7 +344,7 @@ fun LayoutEditorScreen(
                         hiddenControlsCount = hiddenControls.size,
                         onDragPositionChanged = { activeDragPos = it },
                         onSelectControl = onSelectControl,
-                        onTapControlToInspect = { activeSection = EditorSection.CONTROL },
+                        onTapControlToInspect = { type -> activeSection = sectionForControl(type) },
                         onUpdatePreset = onUpdatePreset,
                         onOpenHiddenControls = { showHiddenSheet = true },
                         modifier = Modifier.widthIn(max = 680.dp).align(Alignment.CenterHorizontally)
@@ -371,6 +372,7 @@ fun LayoutEditorScreen(
                                 selectedPlacement = selectedPlacement,
                                 previewCols = previewCols,
                                 antiDeadzone = antiDeadzone,
+                                onSelectControl = onSelectControl,
                                 onUpdateAntiDeadzone = onUpdateAntiDeadzone,
                                 onUpdatePreset = onUpdatePreset
                             )
@@ -390,6 +392,7 @@ private fun EditorSectionContent(
     selectedPlacement: ControlPlacement,
     previewCols: Int,
     antiDeadzone: Float,
+    onSelectControl: (ControlType) -> Unit,
     onUpdateAntiDeadzone: (Float) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
@@ -402,21 +405,21 @@ private fun EditorSectionContent(
         label = "editor_section_content"
     ) { target ->
         when (target) {
-            EditorSection.CONTROL -> ControlInspectorPanel(
+            EditorSection.BUTTONS -> ButtonsPanel(
                 preset = preset,
                 selectedControl = selectedControl,
-                selectedPlacement = selectedPlacement,
+                onSelectControl = onSelectControl,
                 onUpdatePreset = onUpdatePreset
             )
 
-            EditorSection.CANVAS -> CanvasSettingsPanel(
+            EditorSection.STICKS -> SticksPanel(
+                preset = preset,
+                onUpdatePreset = onUpdatePreset
+            )
+
+            EditorSection.CANVAS -> CanvasPanel(
                 preset = preset,
                 previewCols = previewCols,
-                onUpdatePreset = onUpdatePreset
-            )
-
-            EditorSection.TOUCH_AIM -> TouchAimPanel(
-                preset = preset,
                 antiDeadzone = antiDeadzone,
                 onUpdateAntiDeadzone = onUpdateAntiDeadzone,
                 onUpdatePreset = onUpdatePreset
@@ -436,7 +439,7 @@ private fun EditorCanvasStage(
     hiddenControlsCount: Int,
     onDragPositionChanged: (Pair<ControlType, Pair<Float, Float>>?) -> Unit,
     onSelectControl: (ControlType) -> Unit,
-    onTapControlToInspect: () -> Unit,
+    onTapControlToInspect: (ControlType) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit,
     onOpenHiddenControls: () -> Unit,
     modifier: Modifier = Modifier
@@ -635,7 +638,7 @@ private fun EditorCanvasStage(
                                             )
                                         )
                                     } else if (releasedCleanly) {
-                                        latestOnTapControlToInspect()
+                                        latestOnTapControlToInspect(hit.type)
                                     }
                                     latestOnDragPositionChanged(null)
                                 }
