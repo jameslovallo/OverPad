@@ -585,11 +585,12 @@ class OverPadOverlayService : Service() {
                         }
                     },
                     onOpenMainApp = {
-                        app.updateOverlayState { it.copy(isOverlaySettingsOpen = false) }
                         val intent = Intent(this@OverPadOverlayService, MainActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         }
                         startActivity(intent)
+                        app.markOverlayStoppedByUser()
+                        hideOverlay()
                     },
                     onStopOverlay = {
                         app.markOverlayStoppedByUser()
