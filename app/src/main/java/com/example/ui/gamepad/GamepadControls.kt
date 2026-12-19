@@ -273,6 +273,7 @@ private fun ThumbstickWidget(
             awaitPointerEventScope {
                 var activePointerId: PointerId? = null
                 var prevPos = Offset.Zero
+                var prevTimeMs = 0L
                 var vsyncJob: Job? = null
 
                 while (true) {
@@ -285,6 +286,7 @@ private fun ThumbstickWidget(
                             onTouchDown()
                             if (mouseLookMode) {
                                 prevPos = down.position
+                                prevTimeMs = down.uptimeMillis
                                 mouseFilter.onPointerDown(down.uptimeMillis)
                                 normX = 0f
                                 normY = 0f
@@ -344,10 +346,13 @@ private fun ThumbstickWidget(
                             if (mouseLookMode) {
                                 val deltaPx = change.position - prevPos
                                 prevPos = change.position
+                                val eventDtMs = (change.uptimeMillis - prevTimeMs).coerceIn(1L, 50L).toFloat()
+                                prevTimeMs = change.uptimeMillis
                                 mouseFilter.accumulateDelta(
                                     dxDp = deltaPx.x / density.density,
                                     dyDp = deltaPx.y / density.density,
-                                    sensitivity = currentSensitivity
+                                    sensitivity = currentSensitivity,
+                                    eventDtMs = eventDtMs
                                 )
                             } else {
                                 val center = Offset(size.width / 2f, size.height / 2f)
@@ -790,6 +795,7 @@ private fun TriggerDragAimWidget(
                 var activePointerId: PointerId? = null
                 var downPos = Offset.Zero
                 var prevPos = Offset.Zero
+                var prevTimeMs = 0L
                 var hasStartedDrag = false
                 var vsyncJob: Job? = null
                 var sessionLatchedState = false
@@ -803,6 +809,7 @@ private fun TriggerDragAimWidget(
                             isHoldingPointer = true
                             downPos = down.position
                             prevPos = down.position
+                            prevTimeMs = down.uptimeMillis
                             hasStartedDrag = false
                             sessionLatchedState = if (currentToggleable) !pressed else true
                             pressed = sessionLatchedState
@@ -835,11 +842,14 @@ private fun TriggerDragAimWidget(
                                     if (fromDownDp > TRIGGER_DRAG_SQUISH_GUARD_DP) {
                                         hasStartedDrag = true
                                         prevPos = change.position
+                                        val startDtMs = (change.uptimeMillis - prevTimeMs).coerceIn(1L, 50L).toFloat()
+                                        prevTimeMs = change.uptimeMillis
                                         swipeFilter.onPointerDown(change.uptimeMillis)
                                         swipeFilter.accumulateDelta(
                                             dxDp = fromDown.x / density.density,
                                             dyDp = fromDown.y / density.density,
-                                            sensitivity = currentSensitivity
+                                            sensitivity = currentSensitivity,
+                                            eventDtMs = startDtMs
                                         )
 
                                         vsyncJob?.cancel()
@@ -874,10 +884,13 @@ private fun TriggerDragAimWidget(
                                 } else {
                                     val step = change.position - prevPos
                                     prevPos = change.position
+                                    val eventDtMs = (change.uptimeMillis - prevTimeMs).coerceIn(1L, 50L).toFloat()
+                                    prevTimeMs = change.uptimeMillis
                                     swipeFilter.accumulateDelta(
                                         dxDp = step.x / density.density,
                                         dyDp = step.y / density.density,
-                                        sensitivity = currentSensitivity
+                                        sensitivity = currentSensitivity,
+                                        eventDtMs = eventDtMs
                                     )
                                 }
                             }
@@ -1554,6 +1567,7 @@ fun FpsRightLookZoneSurface(
                 awaitPointerEventScope {
                     var activePointerId: PointerId? = null
                     var prevPos = Offset.Zero
+                    var prevTimeMs = 0L
                     var vsyncJob: Job? = null
 
                     while (true) {
@@ -1563,6 +1577,7 @@ fun FpsRightLookZoneSurface(
                             if (down != null) {
                                 activePointerId = down.id
                                 prevPos = down.position
+                                prevTimeMs = down.uptimeMillis
                                 activeLook = true
                                 mouseLookFilter.onPointerDown(down.uptimeMillis)
                                 currentEngine?.updateFpsLookZoneStick(0f, 0f)
@@ -1604,10 +1619,13 @@ fun FpsRightLookZoneSurface(
                             } else {
                                 val deltaPx = change.position - prevPos
                                 prevPos = change.position
+                                val eventDtMs = (change.uptimeMillis - prevTimeMs).coerceIn(1L, 50L).toFloat()
+                                prevTimeMs = change.uptimeMillis
                                 mouseLookFilter.accumulateDelta(
                                     dxDp = deltaPx.x / density.density,
                                     dyDp = deltaPx.y / density.density,
-                                    sensitivity = currentSensitivity
+                                    sensitivity = currentSensitivity,
+                                    eventDtMs = eventDtMs
                                 )
                                 change.consume()
                             }

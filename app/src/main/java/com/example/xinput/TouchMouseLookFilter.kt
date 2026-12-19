@@ -12,6 +12,15 @@ import kotlin.math.roundToInt
  * Sensitivity uses a 10-step perceptual (logarithmic) scale from 1 to 10 (default = 5):
  * - Level 3 matches the legacy 6.0x full-deflection threshold (`21.3 / 6.0 = 3.55 dp`).
  * - Each +1 step increases perceptual turn speed by 25% (`fullStickDp` scales by `1.25^-1`).
+ *
+ * Feel shaping on top of the scale:
+ * - Response curve: stick output follows `(offset / fullStickDp)^RESPONSE_GAMMA`, so slow
+ *   fine aim stays gentle at higher sensitivity levels while large swipes still reach 100%.
+ * - Adaptive spring: while the finger moves, the trailing anchor holds longer (`MOVE_TAU_MS`)
+ *   for faster sustained turns; when movement stops it settles fast (`STOP_TAU_MS`) for a
+ *   crisp stop instead of a floaty glide.
+ * - Flick boost: fast swipes above `FLICK_START_DP_PER_MS` get up to `FLICK_BOOST_MAX` gain.
+ *   Slow movements are untouched. Callers without event timing get no flick boost.
  */
 class TouchMouseLookFilter {
 
@@ -19,6 +28,8 @@ class TouchMouseLookFilter {
     private var offsetY = 0f
     private var lastSampleTimeMs = 0L
     private var lastEmittedZero = true
+    private var movingFrames = 0
+    private var smoothedSpeedDpPerMs = 0f
 
     @Synchronized
     fun onPointerDown(uptimeMs: Long = 0L): Pair<Float, Float> {
@@ -26,22 +37,30 @@ class TouchMouseLookFilter {
         offsetY = 0f
         lastSampleTimeMs = uptimeMs
         lastEmittedZero = true
+        movingFrames = 0
+        smoothedSpeedDpPerMs = 0f
         return 0f to 0f
     }
 
     /**
      * Accumulates raw finger displacement (`dp`) without dividing by noisy touch timestamps.
      * Call [stepFrame] once per VSync frame to emit stick output and advance the spring anchor.
+     *
+     * @param eventDtMs time since the previous touch move event, in milliseconds. Pass a value
+     *   `> 0` to enable flick boost; `0` disables it.
      */
     @Synchronized
     fun accumulateDelta(
         dxDp: Float,
         dyDp: Float,
-        sensitivity: Float
+        sensitivity: Float,
+        eventDtMs: Float = 0f
     ) {
         if (dxDp == 0f && dyDp == 0f) return
-        offsetX += dxDp
-        offsetY += dyDp * VERTICAL_SENSITIVITY_GAIN
+        val boost = flickBoost(dxDp, dyDp, eventDtMs)
+        offsetX += dxDp * boost
+        offsetY += dyDp * boost * VERTICAL_SENSITIVITY_GAIN
+        movingFrames = MOVING_HOLD_FRAMES
 
         val maxLeash = fullStickDp(sensitivity) * LEASH_HEADROOM
         val mag = hypot(offsetX, offsetY)
@@ -66,6 +85,8 @@ class TouchMouseLookFilter {
         if (beforeMag < ZERO_SNAP_DP) {
             offsetX = 0f
             offsetY = 0f
+            movingFrames = 0
+            smoothedSpeedDpPerMs = 0f
             return if (lastEmittedZero) {
                 null
             } else {
@@ -74,8 +95,12 @@ class TouchMouseLookFilter {
             }
         }
 
+        val moving = movingFrames > 0
+        if (moving) movingFrames -= 1
+        val tau = if (moving) MOVE_TAU_MS else STOP_TAU_MS
+
         val clampedDt = dtMs.coerceIn(1f, 50f)
-        val decay = exp(-clampedDt / TAU_MS)
+        val decay = exp(-clampedDt / tau)
         val afterX = offsetX * decay
         val afterY = offsetY * decay
 
@@ -86,6 +111,8 @@ class TouchMouseLookFilter {
         if (hypot(afterX, afterY) < ZERO_SNAP_DP) {
             offsetX = 0f
             offsetY = 0f
+            movingFrames = 0
+            smoothedSpeedDpPerMs = 0f
         } else {
             offsetX = afterX
             offsetY = afterY
@@ -109,7 +136,7 @@ class TouchMouseLookFilter {
         val dtMs = rawDt.coerceIn(1L, 50L).toFloat()
         lastSampleTimeMs = uptimeMs
 
-        accumulateDelta(dxDp, dyDp, sensitivity)
+        accumulateDelta(dxDp, dyDp, sensitivity, eventDtMs = dtMs)
         return stepFrame(dtMs, sensitivity, antiDeadzone) ?: (0f to 0f)
     }
 
@@ -130,7 +157,22 @@ class TouchMouseLookFilter {
         offsetY = 0f
         lastSampleTimeMs = 0L
         lastEmittedZero = true
+        movingFrames = 0
+        smoothedSpeedDpPerMs = 0f
         return 0f to 0f
+    }
+
+    private fun flickBoost(dxDp: Float, dyDp: Float, eventDtMs: Float): Float {
+        if (eventDtMs <= 0f) return 1f
+        val speedDpPerMs = hypot(dxDp, dyDp) / eventDtMs
+        smoothedSpeedDpPerMs = if (smoothedSpeedDpPerMs == 0f) {
+            speedDpPerMs
+        } else {
+            smoothedSpeedDpPerMs + (speedDpPerMs - smoothedSpeedDpPerMs) * FLICK_SPEED_SMOOTHING
+        }
+        val ramp = ((smoothedSpeedDpPerMs - FLICK_START_DP_PER_MS) /
+            (FLICK_FULL_DP_PER_MS - FLICK_START_DP_PER_MS)).coerceIn(0f, 1f)
+        return 1f + (FLICK_BOOST_MAX - 1f) * ramp
     }
 
     private fun mapOffsetToStick(
@@ -147,10 +189,12 @@ class TouchMouseLookFilter {
 
         val clampedBoost = antiDeadzone.coerceIn(0f, MAX_ANTI_DEADZONE)
         val fullDp = fullStickDp(sensitivity)
-        val scaled = (mag / fullDp).coerceIn(0f, 1f)
+        val rawScaled = (mag / fullDp).coerceIn(0f, 1f)
+        // Power curve: gentle small deflections for fine aim, full 1.0 still reached by big swipes
+        val scaled = rawScaled.pow(RESPONSE_GAMMA)
 
-        // Smooth ease-in over sub-millimeter noise, then clean linear response above it
-        val boostRamp = (scaled / ANTI_DEADZONE_RAMP_THRESHOLD).coerceIn(0f, 1f)
+        // Smooth ease-in over sub-millimeter noise, then clean response above it
+        val boostRamp = (rawScaled / ANTI_DEADZONE_RAMP_THRESHOLD).coerceIn(0f, 1f)
         val effectiveBoost = clampedBoost * boostRamp * (2f - boostRamp)
         val magnitude = (effectiveBoost + (1f - effectiveBoost) * scaled).coerceIn(0f, 1f)
 
@@ -180,6 +224,22 @@ class TouchMouseLookFilter {
         const val LEGACY_MAX_FULL_STICK_DP = 21.3f / 6.0f
         const val PERCEPTUAL_STEP_RATIO = 1.25f
 
+        /** Exponent of the response curve. 1.7 keeps fine aim gentle while big swipes hit 100%. */
+        const val RESPONSE_GAMMA = 1.7f
+
+        /** Spring hold time while the finger moves, and fast settle time once it stops. */
+        const val MOVE_TAU_MS = 42f
+        const val STOP_TAU_MS = 15f
+
+        /** Frames to keep the move spring after the last touch delta (bridges one empty frame). */
+        const val MOVING_HOLD_FRAMES = 2
+
+        /** Finger speed thresholds for flick boost, in dp per millisecond. */
+        const val FLICK_START_DP_PER_MS = 0.35f
+        const val FLICK_FULL_DP_PER_MS = 1.0f
+        const val FLICK_BOOST_MAX = 1.6f
+        const val FLICK_SPEED_SMOOTHING = 0.5f
+
         fun fullStickDp(sensitivity: Float): Float {
             val clampedLevel = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
             return LEGACY_MAX_FULL_STICK_DP * PERCEPTUAL_STEP_RATIO.pow(REFERENCE_LEVEL_FOR_LEGACY_MAX - clampedLevel)
@@ -203,7 +263,6 @@ class TouchMouseLookFilter {
         }
 
         private const val LEASH_HEADROOM = 1.45f
-        private const val TAU_MS = 28f
         private const val ANTI_DEADZONE_RAMP_THRESHOLD = 0.05f
         private const val ZERO_SNAP_DP = 0.015f
     }
