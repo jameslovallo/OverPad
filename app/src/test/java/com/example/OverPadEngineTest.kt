@@ -14,6 +14,7 @@ import com.example.model.GridSnapper
 import com.example.model.PresetCategory
 import com.example.shizuku.ShizukuConnectionStage
 import com.example.shizuku.ShizukuStatus
+import com.example.ui.gamepad.calculateControlIconStackLayout
 import com.example.ui.gamepad.hasCustomIcon
 import com.example.xinput.DPadDirectionState
 import com.example.xinput.XInputControllerEngine
@@ -1209,6 +1210,7 @@ class OverPadEngineTest {
                 "Save",
                 "Shield",
                 "Skull",
+                "Sprint",
                 "Star",
                 "Steering Wheel",
                 "Stopwatch",
@@ -1220,7 +1222,7 @@ class OverPadEngineTest {
             ),
             options.map { it.displayName }
         )
-        assertEquals(62, ControlIcon.entries.size)
+        assertEquals(63, ControlIcon.entries.size)
 
         val preset = DefaultPresets.fpsPro()
             .copy(id = "preset_icons", name = "Custom Icons", isBuiltIn = false)
@@ -1228,7 +1230,9 @@ class OverPadEngineTest {
                 base.updatePlacement(
                     base.placementFor(ControlType.BUTTON_A).copy(
                         icon = ControlIcon.PISTOL,
-                        icon2 = ControlIcon.SWORD
+                        icon2 = ControlIcon.SWORD,
+                        icon3 = ControlIcon.AXE,
+                        icon4 = ControlIcon.HEART
                     )
                 )
             }
@@ -1250,6 +1254,8 @@ class OverPadEngineTest {
         val restored = ProfileBackupCodec.decodeBackup(encoded).presets.single()
         assertEquals(ControlIcon.PISTOL, restored.placementFor(ControlType.BUTTON_A).icon)
         assertEquals(ControlIcon.SWORD, restored.placementFor(ControlType.BUTTON_A).icon2)
+        assertEquals(ControlIcon.AXE, restored.placementFor(ControlType.BUTTON_A).icon3)
+        assertEquals(ControlIcon.HEART, restored.placementFor(ControlType.BUTTON_A).icon4)
         assertEquals(ControlIcon.ARROW_UP, restored.placementFor(ControlType.DPAD).dpadUpIcon)
         assertEquals(ControlIcon.FLAG, restored.placementFor(ControlType.DPAD).dpadUpIcon2)
         assertEquals(ControlIcon.GRENADE, restored.placementFor(ControlType.DPAD).dpadDownIcon)
@@ -1262,13 +1268,43 @@ class OverPadEngineTest {
             listOf(ControlIcon.PISTOL, ControlIcon.SWORD),
             controlIconPair(ControlIcon.PISTOL, ControlIcon.SWORD)
         )
+        assertEquals(
+            listOf(ControlIcon.PISTOL, ControlIcon.SWORD, ControlIcon.AXE, ControlIcon.HEART),
+            controlIconPair(
+                ControlIcon.PISTOL,
+                ControlIcon.SWORD,
+                ControlIcon.AXE,
+                ControlIcon.HEART
+            )
+        )
         var selection = toggleControlIconSelection(emptyList(), ControlIcon.SWORD)
         selection = toggleControlIconSelection(selection, ControlIcon.PISTOL)
         assertEquals(listOf(ControlIcon.SWORD, ControlIcon.PISTOL), selection)
         selection = toggleControlIconSelection(selection, ControlIcon.AXE)
-        assertEquals(listOf(ControlIcon.PISTOL, ControlIcon.AXE), selection)
+        assertEquals(listOf(ControlIcon.SWORD, ControlIcon.PISTOL, ControlIcon.AXE), selection)
         selection = toggleControlIconSelection(selection, ControlIcon.PISTOL)
-        assertEquals(listOf(ControlIcon.AXE), selection)
+        assertEquals(listOf(ControlIcon.SWORD, ControlIcon.AXE), selection)
+        selection = toggleControlIconSelection(selection, ControlIcon.HEART)
+        selection = toggleControlIconSelection(selection, ControlIcon.BOW)
+        assertEquals(
+            listOf(ControlIcon.AXE, ControlIcon.HEART, ControlIcon.BOW),
+            toggleControlIconSelection(selection, ControlIcon.KEY)
+        )
+        assertEquals(
+            listOf(ControlIcon.PISTOL, ControlIcon.AXE),
+            toggleControlIconSelection(
+                listOf(ControlIcon.PISTOL, ControlIcon.SWORD),
+                ControlIcon.AXE,
+                maxIcons = 2
+            )
+        )
+
+        val smallStack = calculateControlIconStackLayout(4, 48f, 48f, horizontal = false)
+        assertTrue(smallStack.visibleCount < 4)
+        val largeStack = calculateControlIconStackLayout(4, 96f, 96f, horizontal = false)
+        assertEquals(4, largeStack.visibleCount)
+        val pillRow = calculateControlIconStackLayout(4, 120f, 48f, horizontal = true)
+        assertEquals(4, pillRow.visibleCount)
 
         val withStrayIcons = preset
             .updatePlacement(
@@ -1282,6 +1318,8 @@ class OverPadEngineTest {
                 preset.placementFor(ControlType.DPAD).copy(
                     icon = ControlIcon.BULLET,
                     icon2 = ControlIcon.AXE,
+                    icon3 = ControlIcon.KEY,
+                    icon4 = ControlIcon.BOW,
                     dpadDownIcon = null,
                     dpadDownIcon2 = ControlIcon.TROPHY
                 )
@@ -1292,6 +1330,8 @@ class OverPadEngineTest {
         assertEquals(ControlIcon.KEY, normalized.placementFor(ControlType.BUTTON_B).icon2)
         assertEquals(null, normalized.placementFor(ControlType.DPAD).icon)
         assertEquals(null, normalized.placementFor(ControlType.DPAD).icon2)
+        assertEquals(null, normalized.placementFor(ControlType.DPAD).icon3)
+        assertEquals(null, normalized.placementFor(ControlType.DPAD).icon4)
         assertEquals(ControlIcon.ARROW_UP, normalized.placementFor(ControlType.DPAD).dpadUpIcon)
         assertEquals(ControlIcon.TROPHY, normalized.placementFor(ControlType.DPAD).dpadDownIcon)
         assertEquals(null, normalized.placementFor(ControlType.DPAD).dpadDownIcon2)

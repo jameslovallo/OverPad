@@ -24,6 +24,8 @@ data class ControlPlacement(
     val adsButton: ControlType? = null,
     val icon: ControlIcon? = null,
     val icon2: ControlIcon? = null,
+    val icon3: ControlIcon? = null,
+    val icon4: ControlIcon? = null,
     val dpadUpIcon: ControlIcon? = null,
     val dpadUpIcon2: ControlIcon? = null,
     val dpadDownIcon: ControlIcon? = null,

@@ -2,6 +2,7 @@ package com.example.ui.gamepad
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.ControlIcon
 import com.example.model.ControlType
+import com.example.model.MAX_CONTROL_ICONS
 
 /**
  * Custom Xbox button vector icons (LT, RT, LB, RB, Back/View, Start/Menu)
@@ -130,6 +132,7 @@ val ControlIcon.drawableRes: Int
         ControlIcon.SAVE -> R.drawable.ic_control_save
         ControlIcon.SHIELD -> R.drawable.ic_control_shield
         ControlIcon.SKULL -> R.drawable.ic_control_skull
+        ControlIcon.SPRINT -> R.drawable.ic_control_sprint
         ControlIcon.STAR -> R.drawable.ic_control_star
         ControlIcon.STEERING_WHEEL -> R.drawable.ic_control_steering_wheel
         ControlIcon.STOPWATCH -> R.drawable.ic_control_stopwatch
@@ -190,6 +193,91 @@ fun ControlIconPairGlyph(
                 maxLines = 1
             )
             ControlIconGlyph(icon = icons[1], tint = tint, size = iconSize)
+        }
+    }
+}
+
+internal const val MIN_STACKED_ICON_SIZE_DP = 10f
+
+internal data class ControlIconStackLayout(
+    val visibleCount: Int,
+    val iconSizeDp: Float,
+    val spacingDp: Float
+)
+
+internal fun calculateControlIconStackLayout(
+    iconCount: Int,
+    widthDp: Float,
+    heightDp: Float,
+    horizontal: Boolean
+): ControlIconStackLayout {
+    val safeCount = iconCount.coerceIn(1, MAX_CONTROL_ICONS)
+    val safeWidth = widthDp.coerceAtLeast(1f)
+    val safeHeight = heightDp.coerceAtLeast(1f)
+    val gapFactor = 0.10f
+    for (count in safeCount downTo 1) {
+        val along = (if (horizontal) safeWidth else safeHeight) * 0.88f
+        val cross = (if (horizontal) safeHeight else safeWidth) * 0.48f
+        val iconSize = minOf(along / (count + (count - 1) * gapFactor), cross)
+        if (iconSize >= MIN_STACKED_ICON_SIZE_DP || count == 1) {
+            return ControlIconStackLayout(
+                visibleCount = count,
+                iconSizeDp = iconSize,
+                spacingDp = iconSize * gapFactor
+            )
+        }
+    }
+    val fallback = minOf(safeWidth, safeHeight) * 0.48f
+    return ControlIconStackLayout(1, fallback, 0f)
+}
+
+/**
+ * Shows control icons stacked vertically, or in a horizontal row for pill controls.
+ * Extra icons are hidden when the control is too small to show them clearly.
+ */
+@Composable
+fun ControlIconStackGlyph(
+    icons: List<ControlIcon>,
+    tint: Color,
+    widthDp: Float,
+    heightDp: Float,
+    horizontal: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (icons.isEmpty()) return
+    val layout = calculateControlIconStackLayout(
+        iconCount = icons.size,
+        widthDp = widthDp,
+        heightDp = heightDp,
+        horizontal = horizontal
+    )
+    val visible = icons.take(layout.visibleCount)
+    val description = icons.joinToString(" / ") { it.displayName }
+    val iconSize = layout.iconSizeDp.coerceAtLeast(1f).dp
+    val spacing = layout.spacingDp.coerceAtLeast(0f).dp
+    if (horizontal) {
+        Row(
+            modifier = modifier.semantics(mergeDescendants = true) {
+                contentDescription = description
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally)
+        ) {
+            visible.forEach { icon ->
+                ControlIconGlyph(icon = icon, tint = tint, size = iconSize)
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier.semantics(mergeDescendants = true) {
+                contentDescription = description
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically)
+        ) {
+            visible.forEach { icon ->
+                ControlIconGlyph(icon = icon, tint = tint, size = iconSize)
+            }
         }
     }
 }

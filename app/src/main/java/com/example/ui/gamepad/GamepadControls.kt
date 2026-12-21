@@ -162,7 +162,7 @@ fun GamepadControlNode(
                     mouseLookMode = isFpsRightMouse,
                     sensitivity = preset.fpsLookSensitivity,
                     antiDeadzone = antiDeadzone,
-                    icons = controlIconPair(placement.icon, placement.icon2),
+                    icons = controlIconPair(placement.icon, placement.icon2, placement.icon3, placement.icon4),
                     onDeflect = { x, y ->
                         if (type == ControlType.LEFT_STICK) {
                             engine?.updateLeftStick(x, y)
@@ -195,9 +195,10 @@ fun GamepadControlNode(
                     engineActive = engineActive,
                     preset = preset,
                     interactive = interactive,
+                    horizontalIcons = resolvedShape == ButtonShape.PILL,
                     dragTrackingEnabled = preset.triggerDragAimEnabled || adsTargetNeedsDrag,
                     antiDeadzone = antiDeadzone,
-                    icons = controlIconPair(placement.icon, placement.icon2),
+                    icons = controlIconPair(placement.icon, placement.icon2, placement.icon3, placement.icon4),
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateTriggerWithDragAim(type, pressed, dragX, dragY)
                     },
@@ -212,7 +213,8 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
-                    icons = controlIconPair(placement.icon, placement.icon2),
+                    horizontalIcons = resolvedShape == ButtonShape.PILL,
+                    icons = controlIconPair(placement.icon, placement.icon2, placement.icon3, placement.icon4),
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateControlWithDrag(type, pressed, dragX, dragY)
                     },
@@ -224,7 +226,8 @@ fun GamepadControlNode(
                 SettingsOverlayButton(
                     shape = composeShape,
                     interactive = interactive,
-                    icons = controlIconPair(placement.icon, placement.icon2),
+                    horizontalIcons = resolvedShape == ButtonShape.PILL,
+                    icons = controlIconPair(placement.icon, placement.icon2, placement.icon3, placement.icon4),
                     onClick = {
                         performHaptic()
                         onSettingsClick?.invoke()
@@ -239,7 +242,8 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
-                    icons = controlIconPair(placement.icon, placement.icon2),
+                    horizontalIcons = resolvedShape == ButtonShape.PILL,
+                    icons = controlIconPair(placement.icon, placement.icon2, placement.icon3, placement.icon4),
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateControlWithDrag(type, pressed, dragX, dragY)
                     },
@@ -474,10 +478,12 @@ private fun ThumbstickWidget(
         }
         if (icons.isNotEmpty()) {
             val minDimDp = minOf(maxWidth, maxHeight)
-            ControlIconPairGlyph(
+            ControlIconStackGlyph(
                 icons = icons,
                 tint = if (active) Color.White else TextPrimary,
-                size = minDimDp * 0.24f,
+                widthDp = minDimDp.value * 0.60f,
+                heightDp = minDimDp.value * 0.60f,
+                horizontal = false,
                 modifier = Modifier.offset(
                     x = minDimDp * 0.28f * normX,
                     y = minDimDp * 0.28f * normY
@@ -837,6 +843,7 @@ private fun TriggerDragAimWidget(
     engineActive: Boolean?,
     preset: ControllerPreset,
     interactive: Boolean,
+    horizontalIcons: Boolean = false,
     dragTrackingEnabled: Boolean,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
     icons: List<ControlIcon> = emptyList(),
@@ -1024,7 +1031,13 @@ private fun TriggerDragAimWidget(
         val iconTint = if (effectivePressed) Color.White else TextPrimary
         val iconSizeDp = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
         if (icons.isNotEmpty()) {
-            ControlIconPairGlyph(icons = icons, tint = iconTint, size = iconSizeDp)
+            ControlIconStackGlyph(
+                icons = icons,
+                tint = iconTint,
+                widthDp = maxWidth.value,
+                heightDp = maxHeight.value,
+                horizontal = horizontalIcons
+            )
         } else {
             GamepadControlIcon(
                 controlType = controlType,
@@ -1052,6 +1065,7 @@ private fun FaceButtonWidget(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
+    horizontalIcons: Boolean = false,
     icons: List<ControlIcon> = emptyList(),
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
@@ -1161,10 +1175,12 @@ private fun FaceButtonWidget(
         val minDim = minOf(maxWidth, maxHeight)
         val labelColor = if (effectivePressed) Color.White else accentColor
         if (icons.isNotEmpty()) {
-            ControlIconPairGlyph(
+            ControlIconStackGlyph(
                 icons = icons,
                 tint = labelColor,
-                size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+                widthDp = maxWidth.value,
+                heightDp = maxHeight.value,
+                horizontal = horizontalIcons
             )
         } else {
             Text(
@@ -1195,6 +1211,7 @@ private fun CapsuleGamepadButton(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
+    horizontalIcons: Boolean = false,
     icons: List<ControlIcon> = emptyList(),
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
@@ -1296,10 +1313,12 @@ private fun CapsuleGamepadButton(
     ) {
         val minDim = minOf(maxWidth, maxHeight)
         when {
-            icons.isNotEmpty() -> ControlIconPairGlyph(
+            icons.isNotEmpty() -> ControlIconStackGlyph(
                 icons = icons,
                 tint = contentTint,
-                size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+                widthDp = maxWidth.value,
+                heightDp = maxHeight.value,
+                horizontal = horizontalIcons
             )
             controlType.hasCustomIcon() -> GamepadControlIcon(
                 controlType = controlType,
@@ -1361,6 +1380,7 @@ private fun ToggleLatchIndicator(
 private fun SettingsOverlayButton(
     shape: Shape,
     interactive: Boolean,
+    horizontalIcons: Boolean = false,
     icons: List<ControlIcon> = emptyList(),
     onClick: () -> Unit
 ) {
@@ -1415,10 +1435,12 @@ private fun SettingsOverlayButton(
         contentAlignment = Alignment.Center
     ) {
         if (icons.isNotEmpty()) {
-            ControlIconPairGlyph(
+            ControlIconStackGlyph(
                 icons = icons,
                 tint = contentTint,
-                size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+                widthDp = maxWidth.value,
+                heightDp = maxHeight.value,
+                horizontal = horizontalIcons
             )
         } else {
             GamepadControlIcon(

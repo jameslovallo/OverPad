@@ -1,6 +1,6 @@
 package com.example.model
 
-const val MAX_CONTROL_ICONS = 2
+const val MAX_CONTROL_ICONS = 4
 
 enum class ControlIcon(val displayName: String) {
     AMMO_CLIP("Ammo Clip"),
@@ -57,6 +57,7 @@ enum class ControlIcon(val displayName: String) {
     SAVE("Save"),
     SHIELD("Shield"),
     SKULL("Skull"),
+    SPRINT("Sprint"),
     STAR("Star"),
     STEERING_WHEEL("Steering Wheel"),
     STOPWATCH("Stopwatch"),
@@ -75,8 +76,13 @@ enum class ControlIcon(val displayName: String) {
 /**
  * Returns the icons to show for a control, in the order they were selected.
  */
-fun controlIconPair(first: ControlIcon?, second: ControlIcon?): List<ControlIcon> =
-    listOfNotNull(first, second).take(MAX_CONTROL_ICONS)
+fun controlIconPair(
+    first: ControlIcon?,
+    second: ControlIcon?,
+    third: ControlIcon? = null,
+    fourth: ControlIcon? = null
+): List<ControlIcon> =
+    listOfNotNull(first, second, third, fourth).take(MAX_CONTROL_ICONS)
 
 /**
  * Toggles [tapped] in the ordered selection.
@@ -85,9 +91,11 @@ fun controlIconPair(first: ControlIcon?, second: ControlIcon?): List<ControlIcon
  */
 fun toggleControlIconSelection(
     current: List<ControlIcon>,
-    tapped: ControlIcon
+    tapped: ControlIcon,
+    maxIcons: Int = MAX_CONTROL_ICONS
 ): List<ControlIcon> {
-    val distinct = current.distinct().take(MAX_CONTROL_ICONS)
+    val limit = maxIcons.coerceIn(1, MAX_CONTROL_ICONS)
+    val distinct = current.distinct().take(limit)
     if (tapped in distinct) return distinct - tapped
-    return (distinct + tapped).takeLast(MAX_CONTROL_ICONS)
+    return (distinct + tapped).takeLast(limit)
 }

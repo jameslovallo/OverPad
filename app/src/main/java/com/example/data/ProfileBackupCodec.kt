@@ -4,6 +4,7 @@ import com.example.model.AppPresetBinding
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
+import com.example.model.MAX_CONTROL_ICONS
 import com.example.model.SPRINT_BUTTON_CONTROLS
 import com.example.model.isValidAdsBinding
 import com.example.xinput.TouchMouseLookFilter
@@ -109,6 +110,16 @@ object ProfileBackupCodec {
             ),
             sprintButton = preset.sprintButton?.takeIf { it in SPRINT_BUTTON_CONTROLS },
             controls = preset.controls.map { placement ->
+                val mainIcons = if (placement.type == ControlType.DPAD) {
+                    emptyList()
+                } else {
+                    listOfNotNull(
+                        placement.icon,
+                        placement.icon2,
+                        placement.icon3,
+                        placement.icon4
+                    ).take(MAX_CONTROL_ICONS)
+                }
                 placement.copy(
                     xFraction = placement.xFraction.coerceIn(0.03f, 0.97f),
                     yFraction = placement.yFraction.coerceIn(0.04f, 0.96f),
@@ -116,8 +127,10 @@ object ProfileBackupCodec {
                     adsButton = placement.adsButton?.takeIf {
                         isValidAdsBinding(placement.type, it)
                     },
-                    icon = if (placement.type == ControlType.DPAD) null else placement.icon ?: placement.icon2,
-                    icon2 = if (placement.type == ControlType.DPAD) null else placement.icon2.takeIf { placement.icon != null },
+                    icon = mainIcons.getOrNull(0),
+                    icon2 = mainIcons.getOrNull(1),
+                    icon3 = mainIcons.getOrNull(2),
+                    icon4 = mainIcons.getOrNull(3),
                     dpadUpIcon = if (placement.type == ControlType.DPAD) placement.dpadUpIcon ?: placement.dpadUpIcon2 else null,
                     dpadUpIcon2 = if (placement.type == ControlType.DPAD) placement.dpadUpIcon2.takeIf { placement.dpadUpIcon != null } else null,
                     dpadDownIcon = if (placement.type == ControlType.DPAD) placement.dpadDownIcon ?: placement.dpadDownIcon2 else null,

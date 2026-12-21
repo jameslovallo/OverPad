@@ -94,6 +94,7 @@ import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
+import com.example.model.MAX_CONTROL_ICONS
 import com.example.model.PresetCategory
 import com.example.model.SPRINT_BUTTON_CONTROLS
 import com.example.model.adsButtonOptionsFor
@@ -342,13 +343,20 @@ internal fun ControlInspectorPanel(
                 ) {
                     IconPickerRow(
                         title = "Icon",
-                        selected = controlIconPair(selectedPlacement.icon, selectedPlacement.icon2),
+                        selected = controlIconPair(
+                            selectedPlacement.icon,
+                            selectedPlacement.icon2,
+                            selectedPlacement.icon3,
+                            selectedPlacement.icon4
+                        ),
                         onSelect = { icons ->
                             onUpdatePreset(
                                 preset.updatePlacement(
                                     selectedPlacement.copy(
                                         icon = icons.getOrNull(0),
-                                        icon2 = icons.getOrNull(1)
+                                        icon2 = icons.getOrNull(1),
+                                        icon3 = icons.getOrNull(2),
+                                        icon4 = icons.getOrNull(3)
                                     )
                                 )
                             )
@@ -378,7 +386,8 @@ internal fun ControlInspectorPanel(
                                 )
                             },
                             tagPrefix = "dpad_up_icon",
-                            compact = true
+                            compact = true,
+                            maxIcons = 2
                         )
                         IconPickerRow(
                             title = "Down Arrow",
@@ -394,7 +403,8 @@ internal fun ControlInspectorPanel(
                                 )
                             },
                             tagPrefix = "dpad_down_icon",
-                            compact = true
+                            compact = true,
+                            maxIcons = 2
                         )
                         IconPickerRow(
                             title = "Left Arrow",
@@ -410,7 +420,8 @@ internal fun ControlInspectorPanel(
                                 )
                             },
                             tagPrefix = "dpad_left_icon",
-                            compact = true
+                            compact = true,
+                            maxIcons = 2
                         )
                         IconPickerRow(
                             title = "Right Arrow",
@@ -426,7 +437,8 @@ internal fun ControlInspectorPanel(
                                 )
                             },
                             tagPrefix = "dpad_right_icon",
-                            compact = true
+                            compact = true,
+                            maxIcons = 2
                         )
                     }
                 }
@@ -717,7 +729,8 @@ private fun IconPickerRow(
     selected: List<ControlIcon>,
     onSelect: (List<ControlIcon>) -> Unit,
     tagPrefix: String,
-    compact: Boolean = false
+    compact: Boolean = false,
+    maxIcons: Int = MAX_CONTROL_ICONS
 ) {
     val options = remember { ControlIcon.alphabeticalOptions() }
     val rowScroll = rememberScrollState()
@@ -777,7 +790,7 @@ private fun IconPickerRow(
             options.forEach { iconOption ->
                 val isSelected = iconOption in selected
                 Surface(
-                    onClick = { onSelect(toggleControlIconSelection(selected, iconOption)) },
+                    onClick = { onSelect(toggleControlIconSelection(selected, iconOption, maxIcons)) },
                     shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer
