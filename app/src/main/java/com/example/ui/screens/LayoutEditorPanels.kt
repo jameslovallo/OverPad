@@ -174,11 +174,7 @@ internal fun EditorBottomNav(
                             modifier = Modifier.height(18.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            AnimatedVisibility(
-                                visible = showLabel,
-                                enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)),
-                                exit = fadeOut(spring(stiffness = Spring.StiffnessMedium))
-                            ) {
+                            if (showLabel) {
                                 Text(
                                     text = section.label,
                                     style = MaterialTheme.typography.labelMedium,
