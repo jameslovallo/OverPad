@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.ControlIcon
 import com.example.model.ControlType
 
 /**
@@ -65,6 +66,44 @@ fun GamepadControlIcon(
         )
         else -> Unit
     }
+}
+
+val ControlIcon.drawableRes: Int
+    get() = when (this) {
+        ControlIcon.AMMO_CLIP -> R.drawable.ic_control_ammo_clip
+        ControlIcon.ARROW_DOWN -> R.drawable.ic_control_arrow_down
+        ControlIcon.ARROW_LEFT -> R.drawable.ic_control_arrow_left
+        ControlIcon.ARROW_RIGHT -> R.drawable.ic_control_arrow_right
+        ControlIcon.ARROW_UP -> R.drawable.ic_control_arrow_up
+        ControlIcon.AXE -> R.drawable.ic_control_axe
+        ControlIcon.BACKPACK -> R.drawable.ic_control_backpack
+        ControlIcon.BOW -> R.drawable.ic_control_bow
+        ControlIcon.BULLET -> R.drawable.ic_control_bullet
+        ControlIcon.CAR -> R.drawable.ic_control_car
+        ControlIcon.CROSSHAIRS -> R.drawable.ic_control_crosshairs
+        ControlIcon.FIST -> R.drawable.ic_control_fist
+        ControlIcon.GRENADE -> R.drawable.ic_control_grenade
+        ControlIcon.HORSE -> R.drawable.ic_control_horse
+        ControlIcon.KNIFE -> R.drawable.ic_control_knife
+        ControlIcon.MOLOTOV -> R.drawable.ic_control_molotov
+        ControlIcon.PAW -> R.drawable.ic_control_paw
+        ControlIcon.SWORD -> R.drawable.ic_control_sword
+        ControlIcon.TOUCH_INTERACT -> R.drawable.ic_control_touch_interact
+    }
+
+@Composable
+fun ControlIconGlyph(
+    icon: ControlIcon,
+    tint: Color,
+    size: Dp = 20.dp,
+    modifier: Modifier = Modifier
+) {
+    Icon(
+        painter = painterResource(id = icon.drawableRes),
+        contentDescription = icon.displayName,
+        tint = tint,
+        modifier = modifier.size(size)
+    )
 }
 
 fun ControlType.hasCustomIcon(): Boolean = when (this) {

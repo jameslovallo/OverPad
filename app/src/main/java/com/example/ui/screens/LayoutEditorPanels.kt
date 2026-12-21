@@ -80,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.ButtonShape
+import com.example.model.ControlIcon
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
@@ -87,6 +88,7 @@ import com.example.model.GridSnapper
 import com.example.model.PresetCategory
 import com.example.model.SPRINT_BUTTON_CONTROLS
 import com.example.model.adsButtonOptionsFor
+import com.example.ui.gamepad.ControlIconGlyph
 import com.example.ui.gamepad.GamepadControlIcon
 import com.example.ui.gamepad.hasCustomIcon
 import com.example.ui.theme.GamepadButtonFontFamily
@@ -308,7 +310,9 @@ internal fun ControlInspectorPanel(
         // Grouped Control Customization Cards
         val hasTriggerAimControls = selectedControl.supportsDragAim
         val isLeftStick = selectedControl == ControlType.LEFT_STICK
+        val isDpad = selectedControl == ControlType.DPAD
         val showAdsButtonOption = selectedControl != ControlType.SETTINGS
+        val showIconOption = !isDpad
         val adsOptions = remember(selectedControl) { adsButtonOptionsFor(selectedControl) }
         ExpressiveGroupedStack {
             item(
@@ -317,7 +321,9 @@ internal fun ControlInspectorPanel(
                     !selectedControl.supportsToggle &&
                     !hasTriggerAimControls &&
                     !isLeftStick &&
-                    !showAdsButtonOption
+                    !showAdsButtonOption &&
+                    !showIconOption &&
+                    !isDpad
             ) {
                 ExpressiveSliderItem(
                     icon = Icons.Default.AspectRatio,
@@ -335,7 +341,7 @@ internal fun ControlInspectorPanel(
             }
 
             if (isLeftStick) {
-                item(isFirst = false, isLast = !showAdsButtonOption) {
+                item(isFirst = false, isLast = !showAdsButtonOption && !showIconOption && !isDpad) {
                     SprintButtonDropdown(
                         preset = preset,
                         onUpdatePreset = onUpdatePreset
@@ -346,7 +352,11 @@ internal fun ControlInspectorPanel(
             if (selectedControl.supportsShape) {
                 item(
                     isFirst = false,
-                    isLast = !selectedControl.supportsToggle && !hasTriggerAimControls && !showAdsButtonOption
+                    isLast = !selectedControl.supportsToggle &&
+                        !hasTriggerAimControls &&
+                        !showAdsButtonOption &&
+                        !showIconOption &&
+                        !isDpad
                 ) {
                     val currentShape = selectedPlacement.resolvedShape()
                     Column(
@@ -437,6 +447,86 @@ internal fun ControlInspectorPanel(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            if (showIconOption) {
+                item(
+                    isFirst = false,
+                    isLast = !selectedControl.supportsToggle && !hasTriggerAimControls && !showAdsButtonOption
+                ) {
+                    IconPickerDropdown(
+                        title = "Control Icon",
+                        subtitle = "Show this icon instead of the normal label",
+                        selected = selectedPlacement.icon,
+                        onSelect = { icon ->
+                            onUpdatePreset(
+                                preset.updatePlacement(
+                                    selectedPlacement.copy(icon = icon)
+                                )
+                            )
+                        },
+                        tagPrefix = "control_icon",
+                        contentDescription = "Select control icon"
+                    )
+                }
+            }
+
+            if (isDpad) {
+                item(
+                    isFirst = false,
+                    isLast = !selectedControl.supportsToggle && !hasTriggerAimControls && !showAdsButtonOption
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        IconPickerDropdown(
+                            title = "Up Arrow Icon",
+                            selected = selectedPlacement.dpadUpIcon,
+                            onSelect = { icon ->
+                                onUpdatePreset(
+                                    preset.updatePlacement(selectedPlacement.copy(dpadUpIcon = icon))
+                                )
+                            },
+                            tagPrefix = "dpad_up_icon",
+                            contentDescription = "Select up arrow icon",
+                            compact = true
+                        )
+                        IconPickerDropdown(
+                            title = "Down Arrow Icon",
+                            selected = selectedPlacement.dpadDownIcon,
+                            onSelect = { icon ->
+                                onUpdatePreset(
+                                    preset.updatePlacement(selectedPlacement.copy(dpadDownIcon = icon))
+                                )
+                            },
+                            tagPrefix = "dpad_down_icon",
+                            contentDescription = "Select down arrow icon",
+                            compact = true
+                        )
+                        IconPickerDropdown(
+                            title = "Left Arrow Icon",
+                            selected = selectedPlacement.dpadLeftIcon,
+                            onSelect = { icon ->
+                                onUpdatePreset(
+                                    preset.updatePlacement(selectedPlacement.copy(dpadLeftIcon = icon))
+                                )
+                            },
+                            tagPrefix = "dpad_left_icon",
+                            contentDescription = "Select left arrow icon",
+                            compact = true
+                        )
+                        IconPickerDropdown(
+                            title = "Right Arrow Icon",
+                            selected = selectedPlacement.dpadRightIcon,
+                            onSelect = { icon ->
+                                onUpdatePreset(
+                                    preset.updatePlacement(selectedPlacement.copy(dpadRightIcon = icon))
+                                )
+                            },
+                            tagPrefix = "dpad_right_icon",
+                            contentDescription = "Select right arrow icon",
+                            compact = true
+                        )
                     }
                 }
             }
@@ -766,6 +856,120 @@ private fun ButtonPickerDropdown(
                         },
                         modifier = Modifier.testTag(
                             "${tagPrefix}_option_${control.name.lowercase()}"
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconPickerDropdown(
+    title: String,
+    selected: ControlIcon?,
+    onSelect: (ControlIcon?) -> Unit,
+    tagPrefix: String,
+    subtitle: String? = null,
+    contentDescription: String = "Select icon",
+    compact: Boolean = false
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = remember { ControlIcon.alphabeticalOptions() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                onClick = { expanded = true },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("${tagPrefix}_dropdown")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (selected != null) {
+                            ControlIconGlyph(
+                                icon = selected,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                size = 18.dp
+                            )
+                        }
+                        Text(
+                            text = selected?.displayName ?: "None",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("None") },
+                    onClick = {
+                        expanded = false
+                        onSelect(null)
+                    },
+                    modifier = Modifier.testTag("${tagPrefix}_option_none")
+                )
+                options.forEach { iconOption ->
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ControlIconGlyph(
+                                    icon = iconOption,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    size = 18.dp
+                                )
+                                Text(iconOption.displayName)
+                            }
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(iconOption)
+                        },
+                        modifier = Modifier.testTag(
+                            "${tagPrefix}_option_${iconOption.name.lowercase()}"
                         )
                     )
                 }

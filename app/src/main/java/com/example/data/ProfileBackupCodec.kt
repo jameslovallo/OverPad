@@ -115,7 +115,12 @@ object ProfileBackupCodec {
                     scale = placement.scale.coerceIn(GridSnapper.MIN_SCALE, GridSnapper.MAX_SCALE),
                     adsButton = placement.adsButton?.takeIf {
                         isValidAdsBinding(placement.type, it)
-                    }
+                    },
+                    icon = if (placement.type == ControlType.DPAD) null else placement.icon,
+                    dpadUpIcon = if (placement.type == ControlType.DPAD) placement.dpadUpIcon else null,
+                    dpadDownIcon = if (placement.type == ControlType.DPAD) placement.dpadDownIcon else null,
+                    dpadLeftIcon = if (placement.type == ControlType.DPAD) placement.dpadLeftIcon else null,
+                    dpadRightIcon = if (placement.type == ControlType.DPAD) placement.dpadRightIcon else null
                 )
             }
         )

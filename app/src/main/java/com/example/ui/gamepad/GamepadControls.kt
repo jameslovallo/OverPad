@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ButtonShape
+import com.example.model.ControlIcon
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
@@ -159,6 +161,7 @@ fun GamepadControlNode(
                     mouseLookMode = isFpsRightMouse,
                     sensitivity = preset.fpsLookSensitivity,
                     antiDeadzone = antiDeadzone,
+                    icon = placement.icon,
                     onDeflect = { x, y ->
                         if (type == ControlType.LEFT_STICK) {
                             engine?.updateLeftStick(x, y)
@@ -174,6 +177,10 @@ fun GamepadControlNode(
                 DPadWidget(
                     shape = composeShape,
                     interactive = interactive,
+                    upIcon = placement.dpadUpIcon,
+                    downIcon = placement.dpadDownIcon,
+                    leftIcon = placement.dpadLeftIcon,
+                    rightIcon = placement.dpadRightIcon,
                     onDirectionChanged = { dir -> engine?.updateDPad(dir) },
                     onTouchDown = { performHaptic() }
                 )
@@ -189,6 +196,7 @@ fun GamepadControlNode(
                     interactive = interactive,
                     dragTrackingEnabled = preset.triggerDragAimEnabled || adsTargetNeedsDrag,
                     antiDeadzone = antiDeadzone,
+                    icon = placement.icon,
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateTriggerWithDragAim(type, pressed, dragX, dragY)
                     },
@@ -203,6 +211,7 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
+                    icon = placement.icon,
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateControlWithDrag(type, pressed, dragX, dragY)
                     },
@@ -214,6 +223,7 @@ fun GamepadControlNode(
                 SettingsOverlayButton(
                     shape = composeShape,
                     interactive = interactive,
+                    icon = placement.icon,
                     onClick = {
                         performHaptic()
                         onSettingsClick?.invoke()
@@ -228,6 +238,7 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
+                    icon = placement.icon,
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateControlWithDrag(type, pressed, dragX, dragY)
                     },
@@ -247,6 +258,7 @@ private fun ThumbstickWidget(
     mouseLookMode: Boolean = false,
     sensitivity: Float = TouchMouseLookFilter.DEFAULT_SENSITIVITY,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+    icon: ControlIcon? = null,
     onDeflect: (Float, Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -378,7 +390,7 @@ private fun ThumbstickWidget(
         }
     } else Modifier
 
-    Box(modifier = Modifier.fillMaxSize().then(touchMod), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().then(touchMod), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val minDim = size.minDimension
             val outerRadius = minDim * 0.46f
@@ -459,6 +471,18 @@ private fun ThumbstickWidget(
                 center = capCenter
             )
         }
+        if (icon != null) {
+            val minDimDp = minOf(maxWidth, maxHeight)
+            ControlIconGlyph(
+                icon = icon,
+                tint = if (active) Color.White else TextPrimary,
+                size = minDimDp * 0.24f,
+                modifier = Modifier.offset(
+                    x = minDimDp * 0.28f * normX,
+                    y = minDimDp * 0.28f * normY
+                )
+            )
+        }
     }
 }
 
@@ -466,6 +490,10 @@ private fun ThumbstickWidget(
 private fun DPadWidget(
     shape: Shape,
     interactive: Boolean,
+    upIcon: ControlIcon? = null,
+    downIcon: ControlIcon? = null,
+    leftIcon: ControlIcon? = null,
+    rightIcon: ControlIcon? = null,
     onDirectionChanged: (DPadDirectionState) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -602,7 +630,7 @@ private fun DPadWidget(
     } else Modifier
 
     val isLit = touching || dpadState != DPadDirectionState()
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .clip(shape)
@@ -686,7 +714,7 @@ private fun DPadWidget(
             }
 
             // Up arrow
-            val upTip = Offset(cx, cy - tipDistY)
+            val upTip = Offset(cx, if (upIcon != null) cy - h * 0.24f else cy - tipDistY)
             drawStemmedArrow(
                 stemStart = Offset(cx, cy - stemStartY),
                 tip = upTip,
@@ -696,7 +724,7 @@ private fun DPadWidget(
             )
 
             // Down arrow
-            val downTip = Offset(cx, cy + tipDistY)
+            val downTip = Offset(cx, if (downIcon != null) cy + h * 0.24f else cy + tipDistY)
             drawStemmedArrow(
                 stemStart = Offset(cx, cy + stemStartY),
                 tip = downTip,
@@ -706,7 +734,7 @@ private fun DPadWidget(
             )
 
             // Left arrow
-            val leftTip = Offset(cx - tipDistX, cy)
+            val leftTip = Offset(if (leftIcon != null) cx - w * 0.24f else cx - tipDistX, cy)
             drawStemmedArrow(
                 stemStart = Offset(cx - stemStartX, cy),
                 tip = leftTip,
@@ -716,7 +744,7 @@ private fun DPadWidget(
             )
 
             // Right arrow
-            val rightTip = Offset(cx + tipDistX, cy)
+            val rightTip = Offset(if (rightIcon != null) cx + w * 0.24f else cx + tipDistX, cy)
             drawStemmedArrow(
                 stemStart = Offset(cx + stemStartX, cy),
                 tip = rightTip,
@@ -748,6 +776,47 @@ private fun DPadWidget(
                 )
             }
         }
+        val dpadIconSize = minOf(maxWidth, maxHeight) * 0.17f
+        if (upIcon != null) {
+            ControlIconGlyph(
+                icon = upIcon,
+                tint = if (dpadState.up) ElectricCyan else Color(0xFFCBD5E1),
+                size = dpadIconSize,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = maxHeight * 0.14f - dpadIconSize / 2f)
+            )
+        }
+        if (downIcon != null) {
+            ControlIconGlyph(
+                icon = downIcon,
+                tint = if (dpadState.down) ElectricCyan else Color(0xFFCBD5E1),
+                size = dpadIconSize,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = -(maxHeight * 0.14f - dpadIconSize / 2f))
+            )
+        }
+        if (leftIcon != null) {
+            ControlIconGlyph(
+                icon = leftIcon,
+                tint = if (dpadState.left) ElectricCyan else Color(0xFFCBD5E1),
+                size = dpadIconSize,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = maxWidth * 0.14f - dpadIconSize / 2f)
+            )
+        }
+        if (rightIcon != null) {
+            ControlIconGlyph(
+                icon = rightIcon,
+                tint = if (dpadState.right) ElectricCyan else Color(0xFFCBD5E1),
+                size = dpadIconSize,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = -(maxWidth * 0.14f - dpadIconSize / 2f))
+            )
+        }
     }
 }
 
@@ -761,6 +830,7 @@ private fun TriggerDragAimWidget(
     interactive: Boolean,
     dragTrackingEnabled: Boolean,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+    icon: ControlIcon? = null,
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -942,11 +1012,17 @@ private fun TriggerDragAimWidget(
                 drawCircle(color = ElectricCyan, radius = 4.dp.toPx(), center = end)
             }
         }
-        GamepadControlIcon(
-            controlType = controlType,
-            tint = if (effectivePressed) Color.White else TextPrimary,
-            size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
-        )
+        val iconTint = if (effectivePressed) Color.White else TextPrimary
+        val iconSizeDp = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+        if (icon != null) {
+            ControlIconGlyph(icon = icon, tint = iconTint, size = iconSizeDp)
+        } else {
+            GamepadControlIcon(
+                controlType = controlType,
+                tint = iconTint,
+                size = iconSizeDp
+            )
+        }
         if (toggleable) {
             ToggleLatchIndicator(
                 latched = effectivePressed,
@@ -967,6 +1043,7 @@ private fun FaceButtonWidget(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
+    icon: ControlIcon? = null,
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -1073,13 +1150,22 @@ private fun FaceButtonWidget(
         contentAlignment = Alignment.Center
     ) {
         val minDim = minOf(maxWidth, maxHeight)
-        Text(
-            text = controlType.shortLabel,
-            fontFamily = GamepadButtonFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = (minDim.value * 0.34f).sp,
-            color = if (effectivePressed) Color.White else accentColor
-        )
+        val labelColor = if (effectivePressed) Color.White else accentColor
+        if (icon != null) {
+            ControlIconGlyph(
+                icon = icon,
+                tint = labelColor,
+                size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+            )
+        } else {
+            Text(
+                text = controlType.shortLabel,
+                fontFamily = GamepadButtonFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = (minDim.value * 0.34f).sp,
+                color = labelColor
+            )
+        }
         if (toggleable) {
             ToggleLatchIndicator(
                 latched = effectivePressed,
@@ -1100,6 +1186,7 @@ private fun CapsuleGamepadButton(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
+    icon: ControlIcon? = null,
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -1199,14 +1286,18 @@ private fun CapsuleGamepadButton(
         contentAlignment = Alignment.Center
     ) {
         val minDim = minOf(maxWidth, maxHeight)
-        if (controlType.hasCustomIcon()) {
-            GamepadControlIcon(
+        when {
+            icon != null -> ControlIconGlyph(
+                icon = icon,
+                tint = contentTint,
+                size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+            )
+            controlType.hasCustomIcon() -> GamepadControlIcon(
                 controlType = controlType,
                 tint = contentTint,
                 size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
             )
-        } else {
-            Text(
+            else -> Text(
                 text = controlType.shortLabel,
                 fontFamily = GamepadButtonFontFamily,
                 fontWeight = FontWeight.Bold,
@@ -1261,6 +1352,7 @@ private fun ToggleLatchIndicator(
 private fun SettingsOverlayButton(
     shape: Shape,
     interactive: Boolean,
+    icon: ControlIcon? = null,
     onClick: () -> Unit
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -1313,11 +1405,19 @@ private fun SettingsOverlayButton(
             .then(touchMod),
         contentAlignment = Alignment.Center
     ) {
-        GamepadControlIcon(
-            controlType = ControlType.SETTINGS,
-            tint = contentTint,
-            size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
-        )
+        if (icon != null) {
+            ControlIconGlyph(
+                icon = icon,
+                tint = contentTint,
+                size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+            )
+        } else {
+            GamepadControlIcon(
+                controlType = ControlType.SETTINGS,
+                tint = contentTint,
+                size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
+            )
+        }
     }
 }
 

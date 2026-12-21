@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import com.example.data.ProfileBackupCodec
 import com.example.model.AppPresetBinding
 import com.example.model.ButtonShape
+import com.example.model.ControlIcon
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.DefaultPresets
@@ -1145,6 +1146,74 @@ class OverPadEngineTest {
         assertFalse(up.active)
         assertEquals(0f, up.normX, 0.0001f)
         assertEquals(0f, up.normY, 0.0001f)
+    }
+
+    @Test
+    fun controlIcons_areAlphabeticalAndPersistInBackup() {
+        val options = ControlIcon.alphabeticalOptions()
+        assertEquals(
+            listOf(
+                "Ammo Clip",
+                "Arrow Down",
+                "Arrow Left",
+                "Arrow Right",
+                "Arrow Up",
+                "Axe",
+                "Backpack",
+                "Bow",
+                "Bullet",
+                "Car",
+                "Crosshairs",
+                "Fist",
+                "Grenade",
+                "Horse",
+                "Knife",
+                "Molotov",
+                "Paw",
+                "Sword",
+                "Touch / Interact"
+            ),
+            options.map { it.displayName }
+        )
+        assertEquals(19, ControlIcon.entries.size)
+
+        val preset = DefaultPresets.fpsPro()
+            .copy(id = "preset_icons", name = "Custom Icons", isBuiltIn = false)
+            .let { base ->
+                base.updatePlacement(
+                    base.placementFor(ControlType.BUTTON_A).copy(icon = ControlIcon.SWORD)
+                )
+            }
+            .let { base ->
+                base.updatePlacement(
+                    base.placementFor(ControlType.DPAD).copy(
+                        dpadUpIcon = ControlIcon.ARROW_UP,
+                        dpadDownIcon = ControlIcon.GRENADE,
+                        dpadLeftIcon = ControlIcon.ARROW_LEFT,
+                        dpadRightIcon = ControlIcon.ARROW_RIGHT
+                    )
+                )
+            }
+
+        val encoded = ProfileBackupCodec.encodeSinglePreset(preset, exportedAtEpochMs = 1700000000000L)
+        val restored = ProfileBackupCodec.decodeBackup(encoded).presets.single()
+        assertEquals(ControlIcon.SWORD, restored.placementFor(ControlType.BUTTON_A).icon)
+        assertEquals(ControlIcon.ARROW_UP, restored.placementFor(ControlType.DPAD).dpadUpIcon)
+        assertEquals(ControlIcon.GRENADE, restored.placementFor(ControlType.DPAD).dpadDownIcon)
+        assertEquals(ControlIcon.ARROW_LEFT, restored.placementFor(ControlType.DPAD).dpadLeftIcon)
+        assertEquals(ControlIcon.ARROW_RIGHT, restored.placementFor(ControlType.DPAD).dpadRightIcon)
+
+        val withStrayIcons = preset
+            .updatePlacement(
+                preset.placementFor(ControlType.BUTTON_B).copy(dpadUpIcon = ControlIcon.PAW)
+            )
+            .updatePlacement(
+                preset.placementFor(ControlType.DPAD).copy(icon = ControlIcon.BULLET)
+            )
+        val normalized = ProfileBackupCodec.normalizePreset(withStrayIcons)
+        assertEquals(null, normalized.placementFor(ControlType.BUTTON_B).dpadUpIcon)
+        assertEquals(null, normalized.placementFor(ControlType.DPAD).icon)
+        assertEquals(ControlIcon.ARROW_UP, normalized.placementFor(ControlType.DPAD).dpadUpIcon)
     }
 
     @Test
