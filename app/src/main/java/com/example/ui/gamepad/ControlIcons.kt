@@ -232,7 +232,8 @@ internal fun calculateControlIconStackLayout(
 }
 
 /**
- * Shows control icons stacked vertically, or in a horizontal row for pill controls.
+ * Shows one or two control icons in a horizontal row. Three or more icons stack
+ * vertically, except on pill controls, which keep all icons horizontal.
  * Extra icons are hidden when the control is too small to show them clearly.
  */
 @Composable
@@ -245,17 +246,18 @@ fun ControlIconStackGlyph(
     modifier: Modifier = Modifier
 ) {
     if (icons.isEmpty()) return
+    val horizontalRow = horizontal || icons.size <= 2
     val layout = calculateControlIconStackLayout(
         iconCount = icons.size,
         widthDp = widthDp,
         heightDp = heightDp,
-        horizontal = horizontal
+        horizontal = horizontalRow
     )
     val visible = icons.take(layout.visibleCount)
     val description = icons.joinToString(" / ") { it.displayName }
     val iconSize = layout.iconSizeDp.coerceAtLeast(1f).dp
     val spacing = layout.spacingDp.coerceAtLeast(0f).dp
-    if (horizontal) {
+    if (horizontalRow) {
         Row(
             modifier = modifier.semantics(mergeDescendants = true) {
                 contentDescription = description
