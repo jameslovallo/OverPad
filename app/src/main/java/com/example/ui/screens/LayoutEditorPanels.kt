@@ -208,7 +208,9 @@ internal fun ControlInspectorPanel(
     preset: ControllerPreset,
     selectedControl: ControlType,
     selectedPlacement: ControlPlacement,
-    onUpdatePreset: (ControllerPreset) -> Unit
+    onUpdatePreset: (ControllerPreset) -> Unit,
+    singleCard: Boolean = false,
+    separateBehaviorCard: Boolean = false
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -247,7 +249,7 @@ internal fun ControlInspectorPanel(
         val showAdsButtonOption = selectedControl != ControlType.SETTINGS
         val showIconOption = !isDpad
         val adsOptions = remember(selectedControl) { adsButtonOptionsFor(selectedControl) }
-        ExpressiveGroupedStack {
+        ExpressiveGroupedStack(singleCard = singleCard || separateBehaviorCard) {
             item(
                 isFirst = true,
                 isLast = !selectedControl.supportsShape &&
@@ -481,7 +483,11 @@ internal fun ControlInspectorPanel(
             }
 
             if (selectedControl.supportsToggle) {
-                item(isFirst = false, isLast = !hasTriggerAimControls && !showAdsButtonOption) {
+                item(
+                    isFirst = false,
+                    isLast = !hasTriggerAimControls && !showAdsButtonOption,
+                    startsNewGroup = separateBehaviorCard
+                ) {
                     ExpressiveSwitchItem(
                         title = "Toggle",
                         checked = selectedPlacement.toggleable,
@@ -496,7 +502,11 @@ internal fun ControlInspectorPanel(
             }
 
             if (showAdsButtonOption) {
-                item(isFirst = false, isLast = !hasTriggerAimControls) {
+                item(
+                    isFirst = false,
+                    isLast = !hasTriggerAimControls,
+                    startsNewGroup = separateBehaviorCard && !selectedControl.supportsToggle
+                ) {
                     ButtonPickerDropdown(
                         title = "Bind",
                         selected = selectedPlacement.adsButton,
@@ -514,7 +524,13 @@ internal fun ControlInspectorPanel(
             }
 
             if (hasTriggerAimControls) {
-                item(isFirst = false, isLast = true) {
+                item(
+                    isFirst = false,
+                    isLast = true,
+                    startsNewGroup = separateBehaviorCard &&
+                        !selectedControl.supportsToggle &&
+                        !showAdsButtonOption
+                ) {
                     ExpressiveSwitchItem(
                         title = "Aim while pressed",
                         checked = preset.triggerDragAimEnabled,
@@ -544,7 +560,8 @@ internal fun ButtonsPanel(
             preset = preset,
             selectedControl = activeButton,
             selectedPlacement = preset.placementFor(activeButton),
-            onUpdatePreset = onUpdatePreset
+            onUpdatePreset = onUpdatePreset,
+            separateBehaviorCard = true
         )
     }
 }
@@ -557,12 +574,12 @@ internal fun SticksPanel(
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ExpressiveSectionGroupHeader(title = "Left Stick")
         ControlInspectorPanel(
             preset = preset,
             selectedControl = ControlType.LEFT_STICK,
             selectedPlacement = preset.placementFor(ControlType.LEFT_STICK),
-            onUpdatePreset = onUpdatePreset
+            onUpdatePreset = onUpdatePreset,
+            singleCard = true
         )
         Spacer(Modifier.height(4.dp))
         ExpressiveSectionGroupHeader(title = "Left Touch Zone")
@@ -586,12 +603,12 @@ internal fun SticksPanel(
             }
         }
         Spacer(Modifier.height(4.dp))
-        ExpressiveSectionGroupHeader(title = "Right Stick")
         ControlInspectorPanel(
             preset = preset,
             selectedControl = ControlType.RIGHT_STICK,
             selectedPlacement = preset.placementFor(ControlType.RIGHT_STICK),
-            onUpdatePreset = onUpdatePreset
+            onUpdatePreset = onUpdatePreset,
+            singleCard = true
         )
         Spacer(Modifier.height(4.dp))
         ExpressiveSectionGroupHeader(title = "Right Touch Zone")
@@ -1234,27 +1251,83 @@ fun ExpressiveSectionGroupHeader(title: String) {
 }
 
 class ExpressiveStackScope {
-    val items = mutableListOf<Triple<Boolean, Boolean, @Composable () -> Unit>>()
+    class Entry(
+        val isFirst: Boolean,
+        val isLast: Boolean,
+        val startsNewGroup: Boolean,
+        val content: @Composable () -> Unit
+    )
+
+    val items = mutableListOf<Entry>()
 
     fun item(
         isFirst: Boolean,
         isLast: Boolean,
+        startsNewGroup: Boolean = false,
         content: @Composable () -> Unit
     ) {
-        items.add(Triple(isFirst, isLast, content))
+        items.add(Entry(isFirst, isLast, startsNewGroup, content))
     }
 }
 
 @Composable
 fun ExpressiveGroupedStack(
+    singleCard: Boolean = false,
     content: ExpressiveStackScope.() -> Unit
 ) {
     val scope = ExpressiveStackScope().apply(content)
+    if (singleCard) {
+        val groups = mutableListOf<MutableList<ExpressiveStackScope.Entry>>()
+        val currentGroup = mutableListOf<ExpressiveStackScope.Entry>()
+        scope.items.forEachIndexed { index, entry ->
+            if (index > 0 && entry.startsNewGroup && currentGroup.isNotEmpty()) {
+                groups.add(currentGroup.toMutableList())
+                currentGroup.clear()
+            }
+            currentGroup.add(entry)
+        }
+        if (currentGroup.isNotEmpty()) {
+            groups.add(currentGroup)
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            groups.forEach { group ->
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        group.forEachIndexed { index, entry ->
+                            entry.content()
+                            if (index < group.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .height(1.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        scope.items.forEach { (isFirst, isLast, itemContent) ->
+        scope.items.forEach { entry ->
+            val isFirst = entry.isFirst
+            val isLast = entry.isLast
+            val itemContent = entry.content
             val topCorner = if (isFirst) 24.dp else 8.dp
             val bottomCorner = if (isLast) 24.dp else 8.dp
             Surface(
