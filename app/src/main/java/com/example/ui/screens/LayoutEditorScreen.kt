@@ -431,7 +431,6 @@ private fun EditorPagedContent(
 
         EditorBottomNav(
             selected = activeSection,
-            currentPage = pagerState.currentPage,
             onSelect = onSelectSection
         )
     }
@@ -490,7 +489,7 @@ private fun EditorCanvasStage(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
             modifier = Modifier.padding(12.dp),

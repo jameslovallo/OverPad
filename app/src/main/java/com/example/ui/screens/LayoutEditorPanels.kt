@@ -62,6 +62,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -124,81 +126,25 @@ internal fun sectionForControl(control: ControlType): EditorSection =
 @Composable
 internal fun EditorBottomNav(
     selected: EditorSection,
-    currentPage: Int,
     onSelect: (EditorSection) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            EditorSection.entries.forEach { section ->
-                val isSelected = section == selected
-                val showLabel = section.ordinal == currentPage
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "tab_fg_${section.name}"
-                )
-
-                Surface(
-                    onClick = { onSelect(section) },
-                    color = Color.Transparent,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 64.dp)
-                        .testTag("editor_section_${section.name.lowercase()}")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Icon(
-                            imageVector = section.icon,
-                            contentDescription = section.label,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Box(
-                            modifier = Modifier.height(18.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (showLabel) {
-                                Text(
-                                    text = section.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        Color.Transparent
-                                    }
-                                )
-                        )
-                    }
-                }
-            }
+    NavigationBar(modifier = modifier) {
+        EditorSection.entries.forEach { section ->
+            NavigationBarItem(
+                selected = section == selected,
+                onClick = { onSelect(section) },
+                icon = {
+                    Icon(
+                        imageVector = section.icon,
+                        contentDescription = null
+                    )
+                },
+                label = {
+                    Text(text = section.label)
+                },
+                modifier = Modifier.testTag("editor_section_${section.name.lowercase()}")
+            )
         }
     }
 }
@@ -210,7 +156,10 @@ internal fun ControlInspectorPanel(
     selectedPlacement: ControlPlacement,
     onUpdatePreset: (ControllerPreset) -> Unit,
     singleCard: Boolean = false,
-    separateBehaviorCard: Boolean = false
+    separateBehaviorCard: Boolean = false,
+    touchZoneTitle: String? = null,
+    touchZoneChecked: Boolean = false,
+    onTouchZoneChange: ((Boolean) -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -258,7 +207,8 @@ internal fun ControlInspectorPanel(
                     !isLeftStick &&
                     !showAdsButtonOption &&
                     !showIconOption &&
-                    !isDpad
+                    !isDpad,
+                cardLabel = if (separateBehaviorCard) "Appearance" else null
             ) {
                 ExpressiveSliderItem(
                     title = "Size",
@@ -486,7 +436,8 @@ internal fun ControlInspectorPanel(
                 item(
                     isFirst = false,
                     isLast = !hasTriggerAimControls && !showAdsButtonOption,
-                    startsNewGroup = separateBehaviorCard
+                    startsNewGroup = separateBehaviorCard,
+                    cardLabel = if (separateBehaviorCard) "Behavior" else null
                 ) {
                     ExpressiveSwitchItem(
                         title = "Toggle",
@@ -505,7 +456,12 @@ internal fun ControlInspectorPanel(
                 item(
                     isFirst = false,
                     isLast = !hasTriggerAimControls,
-                    startsNewGroup = separateBehaviorCard && !selectedControl.supportsToggle
+                    startsNewGroup = separateBehaviorCard && !selectedControl.supportsToggle,
+                    cardLabel = if (separateBehaviorCard && !selectedControl.supportsToggle) {
+                        "Behavior"
+                    } else {
+                        null
+                    }
                 ) {
                     ButtonPickerDropdown(
                         title = "Bind",
@@ -529,7 +485,15 @@ internal fun ControlInspectorPanel(
                     isLast = true,
                     startsNewGroup = separateBehaviorCard &&
                         !selectedControl.supportsToggle &&
+                        !showAdsButtonOption,
+                    cardLabel = if (separateBehaviorCard &&
+                        !selectedControl.supportsToggle &&
                         !showAdsButtonOption
+                    ) {
+                        "Behavior"
+                    } else {
+                        null
+                    }
                 ) {
                     ExpressiveSwitchItem(
                         title = "Aim while pressed",
@@ -538,6 +502,16 @@ internal fun ControlInspectorPanel(
                             onUpdatePreset(preset.copy(triggerDragAimEnabled = enabled))
                         },
                         switchTag = "trigger_drag_aim_switch"
+                    )
+                }
+            }
+
+            if (touchZoneTitle != null && onTouchZoneChange != null) {
+                item(isFirst = false, isLast = true) {
+                    ExpressiveSwitchItem(
+                        title = touchZoneTitle,
+                        checked = touchZoneChecked,
+                        onCheckedChange = onTouchZoneChange
                     )
                 }
             }
@@ -579,48 +553,33 @@ internal fun SticksPanel(
             selectedControl = ControlType.LEFT_STICK,
             selectedPlacement = preset.placementFor(ControlType.LEFT_STICK),
             onUpdatePreset = onUpdatePreset,
-            singleCard = true
-        )
-        Spacer(Modifier.height(4.dp))
-        ExpressiveSectionGroupHeader(title = "Left Touch Zone")
-        ExpressiveGroupedStack {
-            item(isFirst = true, isLast = true) {
-                ExpressiveSwitchItem(
-                    title = "Left Half Move",
-                    checked = preset.leftMoveZoneEnabled,
-                    onCheckedChange = { enabled ->
-                        val updatedControls = preset.controls.map {
-                            if (it.type == ControlType.LEFT_STICK) it.copy(visible = !enabled) else it
-                        }
-                        onUpdatePreset(
-                            preset.copy(
-                                leftMoveZoneEnabled = enabled,
-                                controls = updatedControls
-                            )
-                        )
-                    }
+            singleCard = true,
+            touchZoneTitle = "Left Half Move",
+            touchZoneChecked = preset.leftMoveZoneEnabled,
+            onTouchZoneChange = { enabled ->
+                val updatedControls = preset.controls.map {
+                    if (it.type == ControlType.LEFT_STICK) it.copy(visible = !enabled) else it
+                }
+                onUpdatePreset(
+                    preset.copy(
+                        leftMoveZoneEnabled = enabled,
+                        controls = updatedControls
+                    )
                 )
             }
-        }
-        Spacer(Modifier.height(4.dp))
+        )
         ControlInspectorPanel(
             preset = preset,
             selectedControl = ControlType.RIGHT_STICK,
             selectedPlacement = preset.placementFor(ControlType.RIGHT_STICK),
             onUpdatePreset = onUpdatePreset,
-            singleCard = true
-        )
-        Spacer(Modifier.height(4.dp))
-        ExpressiveSectionGroupHeader(title = "Right Touch Zone")
-        ExpressiveGroupedStack {
-            item(isFirst = true, isLast = true) {
-                ExpressiveSwitchItem(
-                    title = "Right Half Look",
-                    checked = preset.fpsRightZoneEnabled,
-                    onCheckedChange = { onUpdatePreset(preset.copy(fpsRightZoneEnabled = it)) }
-                )
+            singleCard = true,
+            touchZoneTitle = "Right Half Look",
+            touchZoneChecked = preset.fpsRightZoneEnabled,
+            onTouchZoneChange = { enabled ->
+                onUpdatePreset(preset.copy(fpsRightZoneEnabled = enabled))
             }
-        }
+        )
         AimControlPanel(
             preset = preset,
             antiDeadzone = antiDeadzone,
@@ -1255,6 +1214,7 @@ class ExpressiveStackScope {
         val isFirst: Boolean,
         val isLast: Boolean,
         val startsNewGroup: Boolean,
+        val cardLabel: String?,
         val content: @Composable () -> Unit
     )
 
@@ -1264,9 +1224,10 @@ class ExpressiveStackScope {
         isFirst: Boolean,
         isLast: Boolean,
         startsNewGroup: Boolean = false,
+        cardLabel: String? = null,
         content: @Composable () -> Unit
     ) {
-        items.add(Entry(isFirst, isLast, startsNewGroup, content))
+        items.add(Entry(isFirst, isLast, startsNewGroup, cardLabel, content))
     }
 }
 
@@ -1294,24 +1255,35 @@ fun ExpressiveGroupedStack(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             groups.forEach { group ->
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        group.forEachIndexed { index, entry ->
-                            entry.content()
-                            if (index < group.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
-                                        .height(1.dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        )
-                                )
+                val cardLabel = group.firstNotNullOfOrNull { it.cardLabel }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (cardLabel != null) {
+                        Text(
+                            text = cardLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            group.forEachIndexed { index, entry ->
+                                entry.content()
+                                if (index < group.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                            .height(1.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            )
+                                    )
+                                }
                             }
                         }
                     }
@@ -1337,7 +1309,7 @@ fun ExpressiveGroupedStack(
                     bottomStart = bottomCorner,
                     bottomEnd = bottomCorner
                 ),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 itemContent()
