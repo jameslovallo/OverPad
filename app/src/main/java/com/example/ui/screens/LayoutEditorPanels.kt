@@ -86,7 +86,7 @@ import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
 import com.example.model.SPRINT_BUTTON_CONTROLS
-import com.example.model.TRIGGER_ADS_BUTTON_CONTROLS
+import com.example.model.adsButtonOptionsFor
 import com.example.ui.gamepad.GamepadControlIcon
 import com.example.ui.gamepad.hasCustomIcon
 import com.example.ui.theme.GamepadButtonFontFamily
@@ -308,14 +308,16 @@ internal fun ControlInspectorPanel(
         // Grouped Control Customization Cards
         val hasTriggerAimControls = selectedControl.supportsDragAim
         val isLeftStick = selectedControl == ControlType.LEFT_STICK
-        val isRightTrigger = selectedControl == ControlType.TRIGGER_RT
+        val showAdsButtonOption = selectedControl != ControlType.SETTINGS
+        val adsOptions = remember(selectedControl) { adsButtonOptionsFor(selectedControl) }
         ExpressiveGroupedStack {
             item(
                 isFirst = true,
                 isLast = !selectedControl.supportsShape &&
                     !selectedControl.supportsToggle &&
                     !hasTriggerAimControls &&
-                    !isLeftStick
+                    !isLeftStick &&
+                    !showAdsButtonOption
             ) {
                 ExpressiveSliderItem(
                     icon = Icons.Default.AspectRatio,
@@ -333,7 +335,7 @@ internal fun ControlInspectorPanel(
             }
 
             if (isLeftStick) {
-                item(isFirst = false, isLast = true) {
+                item(isFirst = false, isLast = !showAdsButtonOption) {
                     SprintButtonDropdown(
                         preset = preset,
                         onUpdatePreset = onUpdatePreset
@@ -342,7 +344,10 @@ internal fun ControlInspectorPanel(
             }
 
             if (selectedControl.supportsShape) {
-                item(isFirst = false, isLast = !selectedControl.supportsToggle && !hasTriggerAimControls) {
+                item(
+                    isFirst = false,
+                    isLast = !selectedControl.supportsToggle && !hasTriggerAimControls && !showAdsButtonOption
+                ) {
                     val currentShape = selectedPlacement.resolvedShape()
                     Column(
                         modifier = Modifier
@@ -437,7 +442,7 @@ internal fun ControlInspectorPanel(
             }
 
             if (selectedControl.supportsToggle) {
-                item(isFirst = false, isLast = !hasTriggerAimControls) {
+                item(isFirst = false, isLast = !hasTriggerAimControls && !showAdsButtonOption) {
                     ExpressiveSwitchItem(
                         icon = Icons.Rounded.CenterFocusStrong,
                         title = "Toggle Mode",
@@ -453,13 +458,13 @@ internal fun ControlInspectorPanel(
                 }
             }
 
-            if (isRightTrigger) {
-                item(isFirst = false, isLast = false) {
+            if (showAdsButtonOption) {
+                item(isFirst = false, isLast = !hasTriggerAimControls) {
                     ButtonPickerDropdown(
-                        title = "ADS Button",
-                        subtitle = "Press and hold this button while the right trigger is held",
+                        title = "Bind Control",
+                        subtitle = "Press or steer this control while ${selectedControl.displayName} is held. Drag away to steer a bound thumbstick.",
                         selected = selectedPlacement.adsButton,
-                        options = TRIGGER_ADS_BUTTON_CONTROLS,
+                        options = adsOptions,
                         onSelect = { button ->
                             onUpdatePreset(
                                 preset.updatePlacement(

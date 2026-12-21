@@ -138,18 +138,133 @@ class OverPadEngineTest {
     }
 
     @Test
-    fun rightTriggerAds_ignoresInvalidSecondButtons() {
+    fun adsBinding_ignoresSelfSettingsAndInvalidTargets() {
         val engine = XInputControllerEngine()
 
         engine.configureRightTriggerAdsButton(ControlType.TRIGGER_RT)
         engine.configureRightTriggerAdsButton(ControlType.SETTINGS)
+        engine.configureAdsBindings(
+            mapOf(
+                ControlType.BUTTON_A to ControlType.BUTTON_A,
+                ControlType.BUTTON_B to ControlType.SETTINGS,
+                ControlType.SETTINGS to ControlType.BUTTON_X
+            )
+        )
         engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = true)
+        engine.setButtonPressed(ControlType.BUTTON_A, pressed = true)
+        engine.setButtonPressed(ControlType.BUTTON_B, pressed = true)
 
         val state = engine.state.value
         assertEquals(1.0f, state.rightTrigger, 0.001f)
-        assertEquals(0, state.buttonsMask)
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_A) != 0)
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_B) != 0)
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_X) == 0)
         assertTrue(state.isPressed(KeyEvent.KEYCODE_BUTTON_R2))
         assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_L2))
+    }
+
+    @Test
+    fun adsBinding_allControlsHoldTheirBoundButton() {
+        val engine = XInputControllerEngine()
+        engine.configureAdsBindings(
+            mapOf(
+                ControlType.BUTTON_A to ControlType.BUTTON_B,
+                ControlType.TRIGGER_LT to ControlType.BUTTON_X,
+                ControlType.LEFT_STICK to ControlType.BUTTON_Y
+            )
+        )
+
+        engine.updateControlWithDrag(ControlType.BUTTON_A, pressed = true)
+        var state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_B) != 0)
+
+        engine.updateControlWithDrag(ControlType.BUTTON_A, pressed = false)
+        state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_B) == 0)
+
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_LT, pressed = true)
+        state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_X) != 0)
+        assertEquals(1.0f, state.leftTrigger, 0.001f)
+
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_LT, pressed = false)
+        state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_X) == 0)
+
+        engine.updateLeftStick(0.7f, 0f)
+        state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_Y) != 0)
+
+        engine.updateLeftStick(0f, 0f)
+        state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_Y) == 0)
+    }
+
+    @Test
+    fun adsBinding_toThumbstickDragsStickInButtonDragDirection() {
+        val engine = XInputControllerEngine()
+        engine.configureAdsBindings(
+            mapOf(
+                ControlType.BUTTON_A to ControlType.LEFT_STICK,
+                ControlType.TRIGGER_RT to ControlType.RIGHT_STICK
+            )
+        )
+        engine.configureTriggerDragAim(false)
+
+        engine.updateControlWithDrag(
+            ControlType.BUTTON_A,
+            pressed = true,
+            dragX = 0.6f,
+            dragY = -0.4f
+        )
+        var state = engine.state.value
+        assertEquals(0.6f, state.thumbLX, 0.001f)
+        assertEquals(-0.4f, state.thumbLY, 0.001f)
+        assertEquals(0f, state.thumbRX, 0.001f)
+        assertEquals(0f, state.thumbRY, 0.001f)
+
+        engine.updateControlWithDrag(ControlType.BUTTON_A, pressed = true, dragX = -0.5f, dragY = 0f)
+        state = engine.state.value
+        assertEquals(-0.5f, state.thumbLX, 0.001f)
+        assertEquals(0f, state.thumbLY, 0.001f)
+
+        engine.updateControlWithDrag(ControlType.BUTTON_A, pressed = false)
+        state = engine.state.value
+        assertEquals(0f, state.thumbLX, 0.001f)
+        assertEquals(0f, state.thumbLY, 0.001f)
+
+        // Trigger drag steers the bound right stick without adding swipe look when look is off
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = true, dragStickX = 0.5f, dragStickY = 0.25f)
+        state = engine.state.value
+        assertEquals(0.5f, state.thumbRX, 0.001f)
+        assertEquals(0.25f, state.thumbRY, 0.001f)
+
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = false)
+        state = engine.state.value
+        assertEquals(0f, state.thumbRX, 0.001f)
+        assertEquals(0f, state.thumbRY, 0.001f)
+    }
+
+    @Test
+    fun adsBinding_toDpadSteersDpadFromDragDirection() {
+        val engine = XInputControllerEngine()
+        engine.configureAdsBindings(mapOf(ControlType.BUTTON_B to ControlType.DPAD))
+
+        engine.updateControlWithDrag(ControlType.BUTTON_B, pressed = true, dragX = 0.8f, dragY = -0.1f)
+        var state = engine.state.value
+        assertTrue(state.dpadRight)
+        assertFalse(state.dpadLeft)
+        assertFalse(state.dpadUp)
+
+        engine.updateControlWithDrag(ControlType.BUTTON_B, pressed = true, dragX = 0f, dragY = 0.9f)
+        state = engine.state.value
+        assertTrue(state.dpadDown)
+        assertFalse(state.dpadRight)
+
+        engine.updateControlWithDrag(ControlType.BUTTON_B, pressed = false)
+        state = engine.state.value
+        assertFalse(state.dpadDown)
+        assertFalse(state.dpadRight)
     }
 
     @Test
@@ -679,7 +794,7 @@ class OverPadEngineTest {
     }
 
     @Test
-    fun profileBackupCodec_roundTripsAndSanitizesRightTriggerAdsButton() {
+    fun profileBackupCodec_roundTripsAndSanitizesAdsButtonBindings() {
         val preset = DefaultPresets.fpsPro()
             .copy(id = "preset_ads", name = "ADS Shooter", isBuiltIn = false)
             .let { base ->
@@ -687,21 +802,32 @@ class OverPadEngineTest {
                     base.placementFor(ControlType.TRIGGER_RT).copy(adsButton = ControlType.TRIGGER_LT)
                 )
             }
+            .let { base ->
+                base.updatePlacement(
+                    base.placementFor(ControlType.BUTTON_A).copy(adsButton = ControlType.LEFT_STICK)
+                )
+            }
 
         val encoded = ProfileBackupCodec.encodeSinglePreset(preset, exportedAtEpochMs = 1700000000000L)
         val restored = ProfileBackupCodec.decodeBackup(encoded).presets.single()
         assertEquals(ControlType.TRIGGER_LT, restored.placementFor(ControlType.TRIGGER_RT).adsButton)
+        assertEquals(ControlType.LEFT_STICK, restored.placementFor(ControlType.BUTTON_A).adsButton)
 
         val withInvalidAds = preset
             .updatePlacement(
-                preset.placementFor(ControlType.BUTTON_A).copy(adsButton = ControlType.TRIGGER_LT)
+                preset.placementFor(ControlType.TRIGGER_LT).copy(adsButton = ControlType.TRIGGER_LT)
             )
             .updatePlacement(
-                preset.placementFor(ControlType.TRIGGER_RT).copy(adsButton = ControlType.BUTTON_A)
+                preset.placementFor(ControlType.TRIGGER_RT).copy(adsButton = ControlType.SETTINGS)
+            )
+            .updatePlacement(
+                preset.placementFor(ControlType.SETTINGS).copy(adsButton = ControlType.BUTTON_A)
             )
         val normalized = ProfileBackupCodec.normalizePreset(withInvalidAds)
-        assertEquals(ControlType.BUTTON_A, normalized.placementFor(ControlType.TRIGGER_RT).adsButton)
-        assertEquals(null, normalized.placementFor(ControlType.BUTTON_A).adsButton)
+        assertEquals(ControlType.LEFT_STICK, normalized.placementFor(ControlType.BUTTON_A).adsButton)
+        assertEquals(null, normalized.placementFor(ControlType.TRIGGER_LT).adsButton)
+        assertEquals(null, normalized.placementFor(ControlType.TRIGGER_RT).adsButton)
+        assertEquals(null, normalized.placementFor(ControlType.SETTINGS).adsButton)
     }
 
     @Test

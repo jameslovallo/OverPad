@@ -5,7 +5,7 @@ import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
 import com.example.model.SPRINT_BUTTON_CONTROLS
-import com.example.model.TRIGGER_ADS_BUTTON_CONTROLS
+import com.example.model.isValidAdsBinding
 import com.example.xinput.TouchMouseLookFilter
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -114,8 +114,7 @@ object ProfileBackupCodec {
                     yFraction = placement.yFraction.coerceIn(0.04f, 0.96f),
                     scale = placement.scale.coerceIn(GridSnapper.MIN_SCALE, GridSnapper.MAX_SCALE),
                     adsButton = placement.adsButton?.takeIf {
-                        placement.type == ControlType.TRIGGER_RT &&
-                            it in TRIGGER_ADS_BUTTON_CONTROLS
+                        isValidAdsBinding(placement.type, it)
                     }
                 )
             }

@@ -105,6 +105,11 @@ fun GamepadControlNode(
     modifier: Modifier = Modifier
 ) {
     val type = placement.type
+    val adsTargetNeedsDrag = placement.adsButton.let { target ->
+        target == ControlType.LEFT_STICK ||
+            target == ControlType.RIGHT_STICK ||
+            target == ControlType.DPAD
+    }
     val widthDp = placement.effectiveWidthDp().dp
     val heightDp = placement.effectiveHeightDp().dp
     val resolvedShape = placement.resolvedShape()
@@ -182,6 +187,7 @@ fun GamepadControlNode(
                     engineActive = engineActive,
                     preset = preset,
                     interactive = interactive,
+                    dragTrackingEnabled = preset.triggerDragAimEnabled || adsTargetNeedsDrag,
                     antiDeadzone = antiDeadzone,
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateTriggerWithDragAim(type, pressed, dragX, dragY)
@@ -197,10 +203,10 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
-                    onPressChanged = { pressed ->
-                        if (pressed) performHaptic()
-                        engine?.setButtonPressed(type, pressed)
-                    }
+                    onUpdate = { pressed, dragX, dragY ->
+                        engine?.updateControlWithDrag(type, pressed, dragX, dragY)
+                    },
+                    onTouchDown = { performHaptic() }
                 )
             }
 
@@ -222,10 +228,10 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
-                    onPressChanged = { pressed ->
-                        if (pressed) performHaptic()
-                        engine?.setButtonPressed(type, pressed)
-                    }
+                    onUpdate = { pressed, dragX, dragY ->
+                        engine?.updateControlWithDrag(type, pressed, dragX, dragY)
+                    },
+                    onTouchDown = { performHaptic() }
                 )
             }
         }
@@ -753,6 +759,7 @@ private fun TriggerDragAimWidget(
     engineActive: Boolean?,
     preset: ControllerPreset,
     interactive: Boolean,
+    dragTrackingEnabled: Boolean,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
@@ -790,7 +797,7 @@ private fun TriggerDragAimWidget(
     }
 
     val touchMod = if (interactive) {
-        Modifier.pointerInput(controlType, preset.triggerDragAimEnabled, toggleable) {
+        Modifier.pointerInput(controlType, dragTrackingEnabled, toggleable) {
             awaitPointerEventScope {
                 var activePointerId: PointerId? = null
                 var downPos = Offset.Zero
@@ -835,7 +842,7 @@ private fun TriggerDragAimWidget(
                             currentOnUpdate(keepActive, 0f, 0f)
                             change?.consume()
                         } else {
-                            if (preset.triggerDragAimEnabled && (!currentToggleable || sessionLatchedState)) {
+                            if (dragTrackingEnabled && (!currentToggleable || sessionLatchedState)) {
                                 if (!hasStartedDrag) {
                                     val fromDown = change.position - downPos
                                     val fromDownDp = hypot(fromDown.x, fromDown.y) / density.density
@@ -960,7 +967,8 @@ private fun FaceButtonWidget(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
-    onPressChanged: (Boolean) -> Unit
+    onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
+    onTouchDown: () -> Unit
 ) {
     var pressed by remember(controlType, toggleable) { mutableStateOf(false) }
 
@@ -973,34 +981,44 @@ private fun FaceButtonWidget(
     }
 
     val currentToggleable by rememberUpdatedState(toggleable)
-    val currentOnPressChanged by rememberUpdatedState(onPressChanged)
+    val currentOnUpdate by rememberUpdatedState(onUpdate)
+    val currentOnTouchDown by rememberUpdatedState(onTouchDown)
 
     LaunchedEffect(engineActive, toggleable) {
         if (toggleable && engineActive != null) {
             pressed = engineActive
         } else if (!toggleable && pressed) {
             pressed = false
-            currentOnPressChanged(false)
+            currentOnUpdate(false, 0f, 0f)
         }
     }
 
     val touchMod = if (interactive) {
         Modifier.pointerInput(controlType, toggleable) {
+            val minDimPx = minOf(size.width, size.height).toFloat()
             awaitPointerEventScope {
                 var activePointerId: PointerId? = null
+                var downPos = Offset.Zero
+                var lastDragX = 0f
+                var lastDragY = 0f
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     if (activePointerId == null) {
                         val down = event.changes.firstOrNull { it.pressed }
                         if (down != null) {
                             activePointerId = down.id
+                            downPos = down.position
+                            lastDragX = 0f
+                            lastDragY = 0f
                             if (currentToggleable) {
                                 val next = !pressed
                                 pressed = next
-                                currentOnPressChanged(next)
+                                if (next) currentOnTouchDown()
+                                currentOnUpdate(next, 0f, 0f)
                             } else {
                                 pressed = true
-                                currentOnPressChanged(true)
+                                currentOnTouchDown()
+                                currentOnUpdate(true, 0f, 0f)
                             }
                             down.consume()
                         }
@@ -1008,12 +1026,26 @@ private fun FaceButtonWidget(
                         val change = event.changes.firstOrNull { it.id == activePointerId }
                         if (change == null || !change.pressed) {
                             activePointerId = null
+                            lastDragX = 0f
+                            lastDragY = 0f
                             if (!currentToggleable) {
                                 pressed = false
-                                currentOnPressChanged(false)
+                                currentOnUpdate(false, 0f, 0f)
+                            } else if (pressed) {
+                                currentOnUpdate(true, 0f, 0f)
                             }
                             change?.consume()
                         } else {
+                            val drag = computeButtonDragVector(
+                                dxPx = change.position.x - downPos.x,
+                                dyPx = change.position.y - downPos.y,
+                                minDimPx = minDimPx
+                            )
+                            if (drag.first != lastDragX || drag.second != lastDragY) {
+                                lastDragX = drag.first
+                                lastDragY = drag.second
+                                currentOnUpdate(pressed, drag.first, drag.second)
+                            }
                             change.consume()
                         }
                     }
@@ -1068,39 +1100,50 @@ private fun CapsuleGamepadButton(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
-    onPressChanged: (Boolean) -> Unit
+    onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
+    onTouchDown: () -> Unit
 ) {
     var pressed by remember(controlType, toggleable) { mutableStateOf(false) }
 
     val currentToggleable by rememberUpdatedState(toggleable)
-    val currentOnPressChanged by rememberUpdatedState(onPressChanged)
+    val currentOnUpdate by rememberUpdatedState(onUpdate)
+    val currentOnTouchDown by rememberUpdatedState(onTouchDown)
 
     LaunchedEffect(engineActive, toggleable) {
         if (toggleable && engineActive != null) {
             pressed = engineActive
         } else if (!toggleable && pressed) {
             pressed = false
-            currentOnPressChanged(false)
+            currentOnUpdate(false, 0f, 0f)
         }
     }
 
     val touchMod = if (interactive) {
         Modifier.pointerInput(controlType, toggleable) {
+            val minDimPx = minOf(size.width, size.height).toFloat()
             awaitPointerEventScope {
                 var activePointerId: PointerId? = null
+                var downPos = Offset.Zero
+                var lastDragX = 0f
+                var lastDragY = 0f
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     if (activePointerId == null) {
                         val down = event.changes.firstOrNull { it.pressed }
                         if (down != null) {
                             activePointerId = down.id
+                            downPos = down.position
+                            lastDragX = 0f
+                            lastDragY = 0f
                             if (currentToggleable) {
                                 val next = !pressed
                                 pressed = next
-                                currentOnPressChanged(next)
+                                if (next) currentOnTouchDown()
+                                currentOnUpdate(next, 0f, 0f)
                             } else {
                                 pressed = true
-                                currentOnPressChanged(true)
+                                currentOnTouchDown()
+                                currentOnUpdate(true, 0f, 0f)
                             }
                             down.consume()
                         }
@@ -1108,12 +1151,26 @@ private fun CapsuleGamepadButton(
                         val change = event.changes.firstOrNull { it.id == activePointerId }
                         if (change == null || !change.pressed) {
                             activePointerId = null
+                            lastDragX = 0f
+                            lastDragY = 0f
                             if (!currentToggleable) {
                                 pressed = false
-                                currentOnPressChanged(false)
+                                currentOnUpdate(false, 0f, 0f)
+                            } else if (pressed) {
+                                currentOnUpdate(true, 0f, 0f)
                             }
                             change?.consume()
                         } else {
+                            val drag = computeButtonDragVector(
+                                dxPx = change.position.x - downPos.x,
+                                dyPx = change.position.y - downPos.y,
+                                minDimPx = minDimPx
+                            )
+                            if (drag.first != lastDragX || drag.second != lastDragY) {
+                                lastDragX = drag.first
+                                lastDragY = drag.second
+                                currentOnUpdate(pressed, drag.first, drag.second)
+                            }
                             change.consume()
                         }
                     }
@@ -1169,6 +1226,20 @@ private fun CapsuleGamepadButton(
         }
     }
 }
+
+internal fun computeButtonDragVector(dxPx: Float, dyPx: Float, minDimPx: Float): Pair<Float, Float> {
+    if (minDimPx <= 0f) return 0f to 0f
+    val deadzone = minDimPx * BUTTON_DRAG_DEADZONE_FRACTION
+    val fullRadius = (minDimPx * BUTTON_DRAG_FULL_RADIUS_FRACTION).coerceAtLeast(deadzone + 1f)
+    val dist = hypot(dxPx, dyPx)
+    if (dist <= deadzone) return 0f to 0f
+    val magnitude = ((dist - deadzone) / (fullRadius - deadzone)).coerceIn(0f, 1f)
+    return ((dxPx / dist) * magnitude).coerceIn(-1f, 1f) to
+        ((dyPx / dist) * magnitude).coerceIn(-1f, 1f)
+}
+
+private const val BUTTON_DRAG_DEADZONE_FRACTION = 0.08f
+private const val BUTTON_DRAG_FULL_RADIUS_FRACTION = 0.35f
 
 @Composable
 private fun ToggleLatchIndicator(

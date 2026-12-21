@@ -3,7 +3,7 @@ package com.example.xinput
 import android.view.KeyEvent
 import com.example.model.ControlType
 import com.example.model.SPRINT_BUTTON_CONTROLS
-import com.example.model.TRIGGER_ADS_BUTTON_CONTROLS
+import com.example.model.isValidAdsBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,18 +61,14 @@ class XInputControllerEngine(
     private var fpsZoneStickX = 0f
     private var fpsZoneStickY = 0f
 
-    private var ltDragStickX = 0f
-    private var ltDragStickY = 0f
-
-    private var rtDragStickX = 0f
-    private var rtDragStickY = 0f
-
     private var dpad = DPadDirectionState()
     private val pressedControls = mutableSetOf<ControlType>()
+    private val controlDragVectors = mutableMapOf<ControlType, Pair<Float, Float>>()
+    private var adsBindings: Map<ControlType, ControlType> = emptyMap()
+    private var triggerDragAimEnabled = true
     private var packetCounter = 0L
 
     private var sprintButton: ControlType? = null
-    private var rightTriggerAdsButton: ControlType? = null
     private var sprintActive = false
     private var sprintForwardSinceMs = -1L
     private var sprintHoldJob: Job? = null
@@ -125,11 +121,39 @@ class XInputControllerEngine(
         }
     }
 
-    fun configureRightTriggerAdsButton(button: ControlType?) {
-        val safe = button?.takeIf { it in TRIGGER_ADS_BUTTON_CONTROLS }
+    fun configureTriggerDragAim(enabled: Boolean) {
         synchronized(lock) {
-            if (rightTriggerAdsButton == safe) return
-            rightTriggerAdsButton = safe
+            if (triggerDragAimEnabled == enabled) return
+            triggerDragAimEnabled = enabled
+            publishLocked()
+        }
+    }
+
+    fun configureAdsBindings(bindings: Map<ControlType, ControlType?>) {
+        val safe = mutableMapOf<ControlType, ControlType>()
+        bindings.forEach { (source, target) ->
+            if (target != null && isValidAdsBinding(source, target)) {
+                safe[source] = target
+            }
+        }
+        synchronized(lock) {
+            if (adsBindings == safe) return
+            adsBindings = safe
+            publishLocked()
+        }
+    }
+
+    fun configureRightTriggerAdsButton(button: ControlType?) {
+        synchronized(lock) {
+            val safe = button?.takeIf { isValidAdsBinding(ControlType.TRIGGER_RT, it) }
+            val next = adsBindings.toMutableMap()
+            if (safe == null) {
+                next.remove(ControlType.TRIGGER_RT)
+            } else {
+                next[ControlType.TRIGGER_RT] = safe
+            }
+            if (next == adsBindings) return
+            adsBindings = next
             publishLocked()
         }
     }
@@ -172,22 +196,23 @@ class XInputControllerEngine(
         dragStickX: Float = 0f,
         dragStickY: Float = 0f
     ) {
+        updateControlWithDrag(trigger, pressed, dragStickX, dragStickY)
+    }
+
+    fun updateControlWithDrag(
+        control: ControlType,
+        pressed: Boolean,
+        dragX: Float = 0f,
+        dragY: Float = 0f
+    ) {
+        if (control == ControlType.SETTINGS) return
         synchronized(lock) {
             if (pressed) {
-                pressedControls.add(trigger)
+                pressedControls.add(control)
+                controlDragVectors[control] = dragX.coerceIn(-1f, 1f) to dragY.coerceIn(-1f, 1f)
             } else {
-                pressedControls.remove(trigger)
-            }
-            when (trigger) {
-                ControlType.TRIGGER_LT -> {
-                    ltDragStickX = if (pressed) dragStickX.coerceIn(-1f, 1f) else 0f
-                    ltDragStickY = if (pressed) dragStickY.coerceIn(-1f, 1f) else 0f
-                }
-                ControlType.TRIGGER_RT -> {
-                    rtDragStickX = if (pressed) dragStickX.coerceIn(-1f, 1f) else 0f
-                    rtDragStickY = if (pressed) dragStickY.coerceIn(-1f, 1f) else 0f
-                }
-                else -> Unit
+                pressedControls.remove(control)
+                controlDragVectors.remove(control)
             }
             publishLocked()
         }
@@ -200,6 +225,7 @@ class XInputControllerEngine(
                 pressedControls.add(control)
             } else {
                 pressedControls.remove(control)
+                controlDragVectors.remove(control)
             }
             publishLocked()
         }
@@ -222,12 +248,9 @@ class XInputControllerEngine(
             directRightStickY = 0f
             fpsZoneStickX = 0f
             fpsZoneStickY = 0f
-            ltDragStickX = 0f
-            ltDragStickY = 0f
-            rtDragStickX = 0f
-            rtDragStickY = 0f
             dpad = DPadDirectionState()
             pressedControls.clear()
+            controlDragVectors.clear()
             sprintHoldJob?.cancel()
             sprintHoldJob = null
             sprintActive = false
@@ -237,38 +260,119 @@ class XInputControllerEngine(
     }
 
     private fun publishLocked() {
-        val combinedLX = (directLeftStickX + leftZoneStickX).coerceIn(-1f, 1f)
-        val combinedLY = (directLeftStickY + leftZoneStickY).coerceIn(-1f, 1f)
-        val combinedRX = (directRightStickX + fpsZoneStickX + ltDragStickX + rtDragStickX).coerceIn(-1f, 1f)
-        val combinedRY = (directRightStickY + fpsZoneStickY + ltDragStickY + rtDragStickY).coerceIn(-1f, 1f)
-
-        updateSprintStateLocked(combinedLX, combinedLY)
-
-        val adsButton = rightTriggerAdsButton
-        val heldControls: Set<ControlType> = if (
-            adsButton != null && ControlType.TRIGGER_RT in pressedControls
-        ) {
-            pressedControls + adsButton
+        val baseLX = (directLeftStickX + leftZoneStickX).coerceIn(-1f, 1f)
+        val baseLY = (directLeftStickY + leftZoneStickY).coerceIn(-1f, 1f)
+        val ltLookDragX = if (triggerDragAimEnabled && ControlType.TRIGGER_LT in pressedControls) {
+            controlDragVectors[ControlType.TRIGGER_LT]?.first ?: 0f
         } else {
-            pressedControls
+            0f
         }
+        val ltLookDragY = if (triggerDragAimEnabled && ControlType.TRIGGER_LT in pressedControls) {
+            controlDragVectors[ControlType.TRIGGER_LT]?.second ?: 0f
+        } else {
+            0f
+        }
+        val rtLookDragX = if (triggerDragAimEnabled && ControlType.TRIGGER_RT in pressedControls) {
+            controlDragVectors[ControlType.TRIGGER_RT]?.first ?: 0f
+        } else {
+            0f
+        }
+        val rtLookDragY = if (triggerDragAimEnabled && ControlType.TRIGGER_RT in pressedControls) {
+            controlDragVectors[ControlType.TRIGGER_RT]?.second ?: 0f
+        } else {
+            0f
+        }
+        val baseRX = (directRightStickX + fpsZoneStickX + ltLookDragX + rtLookDragX).coerceIn(-1f, 1f)
+        val baseRY = (directRightStickY + fpsZoneStickY + ltLookDragY + rtLookDragY).coerceIn(-1f, 1f)
+
+        updateSprintStateLocked(baseLX, baseLY)
+
+        val heldControls = pressedControls.toMutableSet()
+        var adsLeftX = 0f
+        var adsLeftY = 0f
+        var adsRightX = 0f
+        var adsRightY = 0f
+        var adsDpad = DPadDirectionState()
+        var adsActive = false
+
+        adsBindings.forEach { (source, target) ->
+            var activated = false
+            var dragX = 0f
+            var dragY = 0f
+            when (source) {
+                ControlType.LEFT_STICK -> {
+                    dragX = baseLX
+                    dragY = baseLY
+                    activated = hypot(baseLX, baseLY) > ADS_STICK_SOURCE_THRESHOLD
+                }
+                ControlType.RIGHT_STICK -> {
+                    dragX = baseRX
+                    dragY = baseRY
+                    activated = hypot(baseRX, baseRY) > ADS_STICK_SOURCE_THRESHOLD
+                }
+                ControlType.DPAD -> {
+                    val vector = dpadDragVector(dpad)
+                    dragX = vector.first
+                    dragY = vector.second
+                    activated = dpad.up || dpad.down || dpad.left || dpad.right
+                }
+                else -> {
+                    val vector = controlDragVectors[source]
+                    dragX = vector?.first ?: 0f
+                    dragY = vector?.second ?: 0f
+                    activated = source in pressedControls
+                }
+            }
+            if (!activated) return@forEach
+            when (target) {
+                ControlType.LEFT_STICK -> {
+                    adsLeftX += dragX
+                    adsLeftY += dragY
+                    adsActive = true
+                }
+                ControlType.RIGHT_STICK -> {
+                    adsRightX += dragX
+                    adsRightY += dragY
+                    adsActive = true
+                }
+                ControlType.DPAD -> {
+                    adsDpad = mergeDpadFromDrag(adsDpad, dragX, dragY)
+                    adsActive = true
+                }
+                else -> {
+                    heldControls.add(target)
+                    adsActive = true
+                }
+            }
+        }
+
+        val combinedLX = (baseLX + adsLeftX).coerceIn(-1f, 1f)
+        val combinedLY = (baseLY + adsLeftY).coerceIn(-1f, 1f)
+        val combinedRX = (baseRX + adsRightX).coerceIn(-1f, 1f)
+        val combinedRY = (baseRY + adsRightY).coerceIn(-1f, 1f)
+        val effectiveDpad = DPadDirectionState(
+            up = dpad.up || adsDpad.up,
+            down = dpad.down || adsDpad.down,
+            left = dpad.left || adsDpad.left,
+            right = dpad.right || adsDpad.right
+        )
 
         var mask = 0
         val keys = mutableSetOf<Int>()
 
-        if (dpad.up) {
+        if (effectiveDpad.up) {
             mask = mask or XInputState.XINPUT_GAMEPAD_DPAD_UP
             keys += KeyEvent.KEYCODE_DPAD_UP
         }
-        if (dpad.down) {
+        if (effectiveDpad.down) {
             mask = mask or XInputState.XINPUT_GAMEPAD_DPAD_DOWN
             keys += KeyEvent.KEYCODE_DPAD_DOWN
         }
-        if (dpad.left) {
+        if (effectiveDpad.left) {
             mask = mask or XInputState.XINPUT_GAMEPAD_DPAD_LEFT
             keys += KeyEvent.KEYCODE_DPAD_LEFT
         }
-        if (dpad.right) {
+        if (effectiveDpad.right) {
             mask = mask or XInputState.XINPUT_GAMEPAD_DPAD_RIGHT
             keys += KeyEvent.KEYCODE_DPAD_RIGHT
         }
@@ -365,13 +469,13 @@ class XInputControllerEngine(
         if (rtDown) keys += KeyEvent.KEYCODE_BUTTON_R2
 
         val hatX = when {
-            dpad.left && !dpad.right -> -1f
-            dpad.right && !dpad.left -> 1f
+            effectiveDpad.left && !effectiveDpad.right -> -1f
+            effectiveDpad.right && !effectiveDpad.left -> 1f
             else -> 0f
         }
         val hatY = when {
-            dpad.up && !dpad.down -> -1f
-            dpad.down && !dpad.up -> 1f
+            effectiveDpad.up && !effectiveDpad.down -> -1f
+            effectiveDpad.down && !effectiveDpad.up -> 1f
             else -> 0f
         }
 
@@ -380,8 +484,9 @@ class XInputControllerEngine(
         if (abs(leftZoneStickX) > 0.02f || abs(leftZoneStickY) > 0.02f) sources += "Left Touch Move"
         if (abs(directRightStickX) > 0.02f || abs(directRightStickY) > 0.02f) sources += "Right Stick"
         if (abs(fpsZoneStickX) > 0.02f || abs(fpsZoneStickY) > 0.02f) sources += "FPS Look Zone"
-        if (ltDown && (abs(ltDragStickX) > 0.02f || abs(ltDragStickY) > 0.02f)) sources += "LT+Drag Aim"
-        if (rtDown && (abs(rtDragStickX) > 0.02f || abs(rtDragStickY) > 0.02f)) sources += "RT+Drag Aim"
+        if (ltDown && (abs(ltLookDragX) > 0.02f || abs(ltLookDragY) > 0.02f)) sources += "LT+Drag Aim"
+        if (rtDown && (abs(rtLookDragX) > 0.02f || abs(rtLookDragY) > 0.02f)) sources += "RT+Drag Aim"
+        if (adsActive) sources += "ADS Binding"
         if (sprintActive) sources += "Sprint Button"
 
         packetCounter += 1L
@@ -393,10 +498,10 @@ class XInputControllerEngine(
             thumbLY = combinedLY,
             thumbRX = combinedRX,
             thumbRY = combinedRY,
-            dpadUp = dpad.up,
-            dpadDown = dpad.down,
-            dpadLeft = dpad.left,
-            dpadRight = dpad.right,
+            dpadUp = effectiveDpad.up,
+            dpadDown = effectiveDpad.down,
+            dpadLeft = effectiveDpad.left,
+            dpadRight = effectiveDpad.right,
             hatX = hatX,
             hatY = hatY,
             activeKeyCodes = keys,
@@ -465,10 +570,31 @@ class XInputControllerEngine(
         }
     }
 
+    private fun dpadDragVector(direction: DPadDirectionState): Pair<Float, Float> {
+        val x = (if (direction.right) 1f else 0f) - (if (direction.left) 1f else 0f)
+        val y = (if (direction.down) 1f else 0f) - (if (direction.up) 1f else 0f)
+        val magnitude = hypot(x, y)
+        if (magnitude <= 0f) return 0f to 0f
+        return (x / magnitude) to (y / magnitude)
+    }
+
+    private fun mergeDpadFromDrag(
+        current: DPadDirectionState,
+        dragX: Float,
+        dragY: Float
+    ): DPadDirectionState = DPadDirectionState(
+        up = current.up || dragY <= -ADS_DPAD_DRAG_THRESHOLD,
+        down = current.down || dragY >= ADS_DPAD_DRAG_THRESHOLD,
+        left = current.left || dragX <= -ADS_DPAD_DRAG_THRESHOLD,
+        right = current.right || dragX >= ADS_DPAD_DRAG_THRESHOLD
+    )
+
     companion object {
         const val SPRINT_FORWARD_THRESHOLD = -0.85f
         const val SPRINT_BACKWARD_THRESHOLD = 0.15f
         const val SPRINT_NEUTRAL_THRESHOLD = 0.12f
         const val SPRINT_HOLD_MS = 1500L
+        const val ADS_STICK_SOURCE_THRESHOLD = 0.15f
+        const val ADS_DPAD_DRAG_THRESHOLD = 0.35f
     }
 }
