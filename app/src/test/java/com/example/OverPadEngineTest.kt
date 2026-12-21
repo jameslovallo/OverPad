@@ -1287,7 +1287,7 @@ class OverPadEngineTest {
         selection = toggleControlIconSelection(selection, ControlIcon.HEART)
         selection = toggleControlIconSelection(selection, ControlIcon.BOW)
         assertEquals(
-            listOf(ControlIcon.AXE, ControlIcon.HEART, ControlIcon.BOW),
+            listOf(ControlIcon.AXE, ControlIcon.HEART, ControlIcon.BOW, ControlIcon.KEY),
             toggleControlIconSelection(selection, ControlIcon.KEY)
         )
         assertEquals(
