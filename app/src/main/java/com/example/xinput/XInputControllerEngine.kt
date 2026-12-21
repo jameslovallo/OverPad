@@ -3,6 +3,7 @@ package com.example.xinput
 import android.view.KeyEvent
 import com.example.model.ControlType
 import com.example.model.SPRINT_BUTTON_CONTROLS
+import com.example.model.TRIGGER_ADS_BUTTON_CONTROLS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +72,7 @@ class XInputControllerEngine(
     private var packetCounter = 0L
 
     private var sprintButton: ControlType? = null
+    private var rightTriggerAdsButton: ControlType? = null
     private var sprintActive = false
     private var sprintForwardSinceMs = -1L
     private var sprintHoldJob: Job? = null
@@ -119,6 +121,15 @@ class XInputControllerEngine(
             sprintButton = safe
             sprintActive = false
             sprintForwardSinceMs = -1L
+            publishLocked()
+        }
+    }
+
+    fun configureRightTriggerAdsButton(button: ControlType?) {
+        val safe = button?.takeIf { it in TRIGGER_ADS_BUTTON_CONTROLS }
+        synchronized(lock) {
+            if (rightTriggerAdsButton == safe) return
+            rightTriggerAdsButton = safe
             publishLocked()
         }
     }
@@ -233,6 +244,15 @@ class XInputControllerEngine(
 
         updateSprintStateLocked(combinedLX, combinedLY)
 
+        val adsButton = rightTriggerAdsButton
+        val heldControls: Set<ControlType> = if (
+            adsButton != null && ControlType.TRIGGER_RT in pressedControls
+        ) {
+            pressedControls + adsButton
+        } else {
+            pressedControls
+        }
+
         var mask = 0
         val keys = mutableSetOf<Int>()
 
@@ -253,43 +273,43 @@ class XInputControllerEngine(
             keys += KeyEvent.KEYCODE_DPAD_RIGHT
         }
 
-        if (ControlType.BUTTON_START in pressedControls) {
+        if (ControlType.BUTTON_START in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_START
             keys += KeyEvent.KEYCODE_BUTTON_START
         }
-        if (ControlType.BUTTON_BACK in pressedControls) {
+        if (ControlType.BUTTON_BACK in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_BACK
             keys += KeyEvent.KEYCODE_BUTTON_SELECT
         }
-        if (ControlType.BUTTON_L3 in pressedControls) {
+        if (ControlType.BUTTON_L3 in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_LEFT_THUMB
             keys += KeyEvent.KEYCODE_BUTTON_THUMBL
         }
-        if (ControlType.BUTTON_R3 in pressedControls) {
+        if (ControlType.BUTTON_R3 in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_RIGHT_THUMB
             keys += KeyEvent.KEYCODE_BUTTON_THUMBR
         }
-        if (ControlType.BUTTON_LB in pressedControls) {
+        if (ControlType.BUTTON_LB in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_LEFT_SHOULDER
             keys += KeyEvent.KEYCODE_BUTTON_L1
         }
-        if (ControlType.BUTTON_RB in pressedControls) {
+        if (ControlType.BUTTON_RB in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_RIGHT_SHOULDER
             keys += KeyEvent.KEYCODE_BUTTON_R1
         }
-        if (ControlType.BUTTON_A in pressedControls) {
+        if (ControlType.BUTTON_A in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_A
             keys += KeyEvent.KEYCODE_BUTTON_A
         }
-        if (ControlType.BUTTON_B in pressedControls) {
+        if (ControlType.BUTTON_B in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_B
             keys += KeyEvent.KEYCODE_BUTTON_B
         }
-        if (ControlType.BUTTON_X in pressedControls) {
+        if (ControlType.BUTTON_X in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_X
             keys += KeyEvent.KEYCODE_BUTTON_X
         }
-        if (ControlType.BUTTON_Y in pressedControls) {
+        if (ControlType.BUTTON_Y in heldControls) {
             mask = mask or XInputState.XINPUT_GAMEPAD_Y
             keys += KeyEvent.KEYCODE_BUTTON_Y
         }
@@ -339,8 +359,8 @@ class XInputControllerEngine(
             }
         }
 
-        val ltDown = ControlType.TRIGGER_LT in pressedControls
-        val rtDown = ControlType.TRIGGER_RT in pressedControls
+        val ltDown = ControlType.TRIGGER_LT in heldControls
+        val rtDown = ControlType.TRIGGER_RT in heldControls
         if (ltDown) keys += KeyEvent.KEYCODE_BUTTON_L2
         if (rtDown) keys += KeyEvent.KEYCODE_BUTTON_R2
 

@@ -20,7 +20,8 @@ data class ControlPlacement(
     val scale: Float = 1.0f,
     val visible: Boolean = true,
     val shape: ButtonShape? = null,
-    val toggleable: Boolean = false
+    val toggleable: Boolean = false,
+    val adsButton: ControlType? = null
 ) {
     fun resolvedShape(): ButtonShape =
         if (type.supportsShape) (shape ?: type.defaultShape) else type.defaultShape

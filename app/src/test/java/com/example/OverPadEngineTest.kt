@@ -1,5 +1,6 @@
 package com.example
 
+import android.view.KeyEvent
 import com.example.data.ProfileBackupCodec
 import com.example.model.AppPresetBinding
 import com.example.model.ButtonShape
@@ -93,6 +94,62 @@ class OverPadEngineTest {
         assertEquals(0, releasedState.rightTriggerByte)
         assertEquals(0f, releasedState.thumbRX, 0.001f)
         assertEquals(0f, releasedState.thumbRY, 0.001f)
+    }
+
+    @Test
+    fun rightTriggerAds_holdsSelectedButtonWhileRightTriggerIsHeld() {
+        val engine = XInputControllerEngine()
+
+        engine.configureRightTriggerAdsButton(ControlType.TRIGGER_LT)
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = true)
+
+        var state = engine.state.value
+        assertEquals(1.0f, state.rightTrigger, 0.001f)
+        assertEquals(1.0f, state.leftTrigger, 0.001f)
+        assertEquals(255, state.leftTriggerByte)
+        assertTrue(state.isPressed(KeyEvent.KEYCODE_BUTTON_R2))
+        assertTrue(state.isPressed(KeyEvent.KEYCODE_BUTTON_L2))
+
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = false)
+        state = engine.state.value
+        assertEquals(0f, state.rightTrigger, 0.001f)
+        assertEquals(0f, state.leftTrigger, 0.001f)
+        assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_R2))
+        assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_L2))
+
+        engine.configureRightTriggerAdsButton(ControlType.BUTTON_A)
+        engine.setButtonPressed(ControlType.BUTTON_A, pressed = true)
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = true)
+        state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_A) != 0)
+        assertTrue(state.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(0f, state.leftTrigger, 0.001f)
+
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = false)
+        state = engine.state.value
+        assertEquals(0f, state.rightTrigger, 0.001f)
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_A) != 0)
+        assertTrue(state.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+
+        engine.setButtonPressed(ControlType.BUTTON_A, pressed = false)
+        state = engine.state.value
+        assertEquals(0, state.buttonsMask)
+        assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+    }
+
+    @Test
+    fun rightTriggerAds_ignoresInvalidSecondButtons() {
+        val engine = XInputControllerEngine()
+
+        engine.configureRightTriggerAdsButton(ControlType.TRIGGER_RT)
+        engine.configureRightTriggerAdsButton(ControlType.SETTINGS)
+        engine.updateTriggerWithDragAim(ControlType.TRIGGER_RT, pressed = true)
+
+        val state = engine.state.value
+        assertEquals(1.0f, state.rightTrigger, 0.001f)
+        assertEquals(0, state.buttonsMask)
+        assertTrue(state.isPressed(KeyEvent.KEYCODE_BUTTON_R2))
+        assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_L2))
     }
 
     @Test
@@ -619,6 +676,32 @@ class OverPadEngineTest {
             threw = true
         }
         assertTrue(threw)
+    }
+
+    @Test
+    fun profileBackupCodec_roundTripsAndSanitizesRightTriggerAdsButton() {
+        val preset = DefaultPresets.fpsPro()
+            .copy(id = "preset_ads", name = "ADS Shooter", isBuiltIn = false)
+            .let { base ->
+                base.updatePlacement(
+                    base.placementFor(ControlType.TRIGGER_RT).copy(adsButton = ControlType.TRIGGER_LT)
+                )
+            }
+
+        val encoded = ProfileBackupCodec.encodeSinglePreset(preset, exportedAtEpochMs = 1700000000000L)
+        val restored = ProfileBackupCodec.decodeBackup(encoded).presets.single()
+        assertEquals(ControlType.TRIGGER_LT, restored.placementFor(ControlType.TRIGGER_RT).adsButton)
+
+        val withInvalidAds = preset
+            .updatePlacement(
+                preset.placementFor(ControlType.BUTTON_A).copy(adsButton = ControlType.TRIGGER_LT)
+            )
+            .updatePlacement(
+                preset.placementFor(ControlType.TRIGGER_RT).copy(adsButton = ControlType.BUTTON_A)
+            )
+        val normalized = ProfileBackupCodec.normalizePreset(withInvalidAds)
+        assertEquals(ControlType.BUTTON_A, normalized.placementFor(ControlType.TRIGGER_RT).adsButton)
+        assertEquals(null, normalized.placementFor(ControlType.BUTTON_A).adsButton)
     }
 
     @Test

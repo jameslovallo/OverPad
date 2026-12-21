@@ -15,6 +15,20 @@ val SPRINT_BUTTON_CONTROLS: List<ControlType> = listOf(
     ControlType.BUTTON_START
 )
 
+val TRIGGER_ADS_BUTTON_CONTROLS: List<ControlType> = listOf(
+    ControlType.TRIGGER_LT,
+    ControlType.BUTTON_A,
+    ControlType.BUTTON_B,
+    ControlType.BUTTON_X,
+    ControlType.BUTTON_Y,
+    ControlType.BUTTON_LB,
+    ControlType.BUTTON_RB,
+    ControlType.BUTTON_L3,
+    ControlType.BUTTON_R3,
+    ControlType.BUTTON_BACK,
+    ControlType.BUTTON_START
+)
+
 enum class ButtonShape(val label: String) {
     CIRCLE("Circle"),
     ROUNDED("Rounded"),

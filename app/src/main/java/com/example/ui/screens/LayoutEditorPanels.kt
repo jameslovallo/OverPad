@@ -86,6 +86,7 @@ import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
 import com.example.model.SPRINT_BUTTON_CONTROLS
+import com.example.model.TRIGGER_ADS_BUTTON_CONTROLS
 import com.example.ui.gamepad.GamepadControlIcon
 import com.example.ui.gamepad.hasCustomIcon
 import com.example.ui.theme.GamepadButtonFontFamily
@@ -307,6 +308,7 @@ internal fun ControlInspectorPanel(
         // Grouped Control Customization Cards
         val hasTriggerAimControls = selectedControl.supportsDragAim
         val isLeftStick = selectedControl == ControlType.LEFT_STICK
+        val isRightTrigger = selectedControl == ControlType.TRIGGER_RT
         ExpressiveGroupedStack {
             item(
                 isFirst = true,
@@ -447,6 +449,25 @@ internal fun ControlInspectorPanel(
                             )
                         },
                         switchTag = "control_toggle_switch"
+                    )
+                }
+            }
+
+            if (isRightTrigger) {
+                item(isFirst = false, isLast = false) {
+                    ButtonPickerDropdown(
+                        title = "ADS Button",
+                        subtitle = "Press and hold this button while the right trigger is held",
+                        selected = selectedPlacement.adsButton,
+                        options = TRIGGER_ADS_BUTTON_CONTROLS,
+                        onSelect = { button ->
+                            onUpdatePreset(
+                                preset.updatePlacement(
+                                    selectedPlacement.copy(adsButton = button)
+                                )
+                            )
+                        },
+                        tagPrefix = "trigger_ads_button"
                     )
                 }
             }
@@ -648,6 +669,29 @@ private fun SprintButtonDropdown(
     preset: ControllerPreset,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
+    ButtonPickerDropdown(
+        title = "Sprint button",
+        subtitle = "Hold left stick fully forward for 1.5 seconds to hold this button. Release the stick or pull backward to release it.",
+        selected = preset.sprintButton,
+        options = SPRINT_BUTTON_CONTROLS,
+        onSelect = { button ->
+            onUpdatePreset(preset.copy(sprintButton = button))
+        },
+        tagPrefix = "sprint_button",
+        contentDescription = "Select sprint button"
+    )
+}
+
+@Composable
+private fun ButtonPickerDropdown(
+    title: String,
+    subtitle: String,
+    selected: ControlType?,
+    options: List<ControlType>,
+    onSelect: (ControlType?) -> Unit,
+    tagPrefix: String,
+    contentDescription: String = "Select button"
+) {
     var expanded by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
@@ -657,12 +701,12 @@ private fun SprintButtonDropdown(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Sprint button",
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Hold left stick fully forward for 1.5 seconds to hold this button. Release the stick or pull backward to release it.",
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -676,7 +720,7 @@ private fun SprintButtonDropdown(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .testTag("sprint_button_dropdown")
+                    .testTag("${tagPrefix}_dropdown")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -684,14 +728,14 @@ private fun SprintButtonDropdown(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = preset.sprintButton?.displayName ?: "None",
+                        text = selected?.displayName ?: "None",
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Select sprint button",
+                        contentDescription = contentDescription,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -704,19 +748,19 @@ private fun SprintButtonDropdown(
                     text = { Text("None") },
                     onClick = {
                         expanded = false
-                        onUpdatePreset(preset.copy(sprintButton = null))
+                        onSelect(null)
                     },
-                    modifier = Modifier.testTag("sprint_button_option_none")
+                    modifier = Modifier.testTag("${tagPrefix}_option_none")
                 )
-                SPRINT_BUTTON_CONTROLS.forEach { control ->
+                options.forEach { control ->
                     DropdownMenuItem(
                         text = { Text(control.displayName) },
                         onClick = {
                             expanded = false
-                            onUpdatePreset(preset.copy(sprintButton = control))
+                            onSelect(control)
                         },
                         modifier = Modifier.testTag(
-                            "sprint_button_option_${control.name.lowercase()}"
+                            "${tagPrefix}_option_${control.name.lowercase()}"
                         )
                     )
                 }

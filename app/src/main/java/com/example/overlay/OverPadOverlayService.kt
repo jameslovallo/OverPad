@@ -330,7 +330,8 @@ class OverPadOverlayService : Service() {
             preset.controls.forEach {
                 append(it.type.name).append(':').append(it.xFraction).append(',').append(it.yFraction)
                     .append(',').append(it.scale).append(',').append(it.visible)
-                    .append(',').append(it.resolvedShape().name).append(',').append(it.toggleable).append(';')
+                    .append(',').append(it.resolvedShape().name).append(',').append(it.toggleable)
+                    .append(',').append(it.adsButton?.name ?: "").append(';')
             }
         }
 

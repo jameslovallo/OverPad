@@ -6,6 +6,7 @@ import com.example.data.OverPadDatabase
 import com.example.data.OverPadPreferences
 import com.example.data.OverPadRepository
 import com.example.model.AppPresetBinding
+import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.DefaultPresets
 import com.example.overlay.OverPadOverlayService
@@ -356,6 +357,9 @@ class OverPadApplication : Application() {
         _overlayState.value = next
         if (::xInputEngine.isInitialized) {
             xInputEngine.configureSprintButton(next.activePreset.sprintButton)
+            xInputEngine.configureRightTriggerAdsButton(
+                next.activePreset.placementFor(ControlType.TRIGGER_RT).adsButton
+            )
         }
     }
 }
