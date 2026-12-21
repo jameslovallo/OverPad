@@ -51,6 +51,8 @@ enum class ControlIcon(val displayName: String) {
     PISTOL("Pistol"),
     POTION("Potion"),
     QUEST_MARKER("Quest Marker"),
+    REFRESH("Refresh"),
+    REFRESH_REVERSE("Refresh Reverse"),
     ROCKET("Rocket"),
     SAVE("Save"),
     SHIELD("Shield"),

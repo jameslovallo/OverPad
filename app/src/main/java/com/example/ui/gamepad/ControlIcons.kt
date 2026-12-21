@@ -124,6 +124,8 @@ val ControlIcon.drawableRes: Int
         ControlIcon.PISTOL -> R.drawable.ic_control_pistol
         ControlIcon.POTION -> R.drawable.ic_control_potion
         ControlIcon.QUEST_MARKER -> R.drawable.ic_control_quest_marker
+        ControlIcon.REFRESH -> R.drawable.ic_control_refresh
+        ControlIcon.REFRESH_REVERSE -> R.drawable.ic_control_refresh_reverse
         ControlIcon.ROCKET -> R.drawable.ic_control_rocket
         ControlIcon.SAVE -> R.drawable.ic_control_save
         ControlIcon.SHIELD -> R.drawable.ic_control_shield

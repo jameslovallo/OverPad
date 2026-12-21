@@ -1203,6 +1203,8 @@ class OverPadEngineTest {
                 "Pistol",
                 "Potion",
                 "Quest Marker",
+                "Refresh",
+                "Refresh Reverse",
                 "Rocket",
                 "Save",
                 "Shield",
@@ -1218,7 +1220,7 @@ class OverPadEngineTest {
             ),
             options.map { it.displayName }
         )
-        assertEquals(60, ControlIcon.entries.size)
+        assertEquals(62, ControlIcon.entries.size)
 
         val preset = DefaultPresets.fpsPro()
             .copy(id = "preset_icons", name = "Custom Icons", isBuiltIn = false)
