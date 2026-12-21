@@ -1182,6 +1182,7 @@ class OverPadEngineTest {
                 "Flag",
                 "Flashlight",
                 "Gamepad",
+                "GPS",
                 "Grenade",
                 "Hammer",
                 "Health Kit",
@@ -1207,6 +1208,7 @@ class OverPadEngineTest {
                 "Shield",
                 "Skull",
                 "Star",
+                "Steering Wheel",
                 "Stopwatch",
                 "Sword",
                 "Trophy",
@@ -1216,7 +1218,7 @@ class OverPadEngineTest {
             ),
             options.map { it.displayName }
         )
-        assertEquals(58, ControlIcon.entries.size)
+        assertEquals(60, ControlIcon.entries.size)
 
         val preset = DefaultPresets.fpsPro()
             .copy(id = "preset_icons", name = "Custom Icons", isBuiltIn = false)

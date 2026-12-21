@@ -103,6 +103,7 @@ val ControlIcon.drawableRes: Int
         ControlIcon.FLAG -> R.drawable.ic_control_flag
         ControlIcon.FLASHLIGHT -> R.drawable.ic_control_flashlight
         ControlIcon.GAMEPAD -> R.drawable.ic_control_gamepad
+        ControlIcon.GPS -> R.drawable.ic_control_gps
         ControlIcon.GRENADE -> R.drawable.ic_control_grenade
         ControlIcon.HAMMER -> R.drawable.ic_control_hammer
         ControlIcon.HEALTH_KIT -> R.drawable.ic_control_health_kit
@@ -128,6 +129,7 @@ val ControlIcon.drawableRes: Int
         ControlIcon.SHIELD -> R.drawable.ic_control_shield
         ControlIcon.SKULL -> R.drawable.ic_control_skull
         ControlIcon.STAR -> R.drawable.ic_control_star
+        ControlIcon.STEERING_WHEEL -> R.drawable.ic_control_steering_wheel
         ControlIcon.STOPWATCH -> R.drawable.ic_control_stopwatch
         ControlIcon.SWORD -> R.drawable.ic_control_sword
         ControlIcon.TROPHY -> R.drawable.ic_control_trophy

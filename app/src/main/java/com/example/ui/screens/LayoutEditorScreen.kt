@@ -35,6 +35,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,11 +62,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -263,12 +268,48 @@ fun LayoutEditorScreen(
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val isWideTwoPane = maxWidth >= 700.dp
+            val pagerState = rememberPagerState(
+                initialPage = activeSection.ordinal,
+                pageCount = { EditorSection.entries.size }
+            )
+
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }.collect { page ->
+                    val section = EditorSection.entries.getOrNull(page) ?: return@collect
+                    if (section != activeSection) {
+                        activeSection = section
+                    }
+                }
+            }
+            LaunchedEffect(activeSection) {
+                val targetPage = activeSection.ordinal
+                if (pagerState.settledPage != targetPage) {
+                    pagerState.animateScrollToPage(targetPage)
+                }
+            }
+
+            val pagedContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                EditorPagedContent(
+                    modifier = contentModifier,
+                    pagerState = pagerState,
+                    activeSection = activeSection,
+                    onSelectSection = { activeSection = it },
+                    preset = preset,
+                    selectedControl = selectedControl,
+                    selectedPlacement = selectedPlacement,
+                    previewCols = previewCols,
+                    antiDeadzone = antiDeadzone,
+                    onSelectControl = onSelectControl,
+                    onUpdateAntiDeadzone = onUpdateAntiDeadzone,
+                    onUpdatePreset = onUpdatePreset
+                )
+            }
 
             if (isWideTwoPane) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Column(
@@ -293,45 +334,15 @@ fun LayoutEditorScreen(
                         )
                     }
 
-                    Column(
-                        modifier = Modifier
+                    pagedContent(
+                        Modifier
                             .weight(1f)
                             .widthIn(max = 460.dp)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        ExpressiveSectionBar(
-                            selected = activeSection,
-                            onSelect = { activeSection = it }
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState())
-                                .padding(bottom = 16.dp)
-                        ) {
-                            EditorSectionContent(
-                                section = activeSection,
-                                preset = preset,
-                                selectedControl = selectedControl,
-                                selectedPlacement = selectedPlacement,
-                                previewCols = previewCols,
-                                antiDeadzone = antiDeadzone,
-                                onSelectControl = onSelectControl,
-                                onUpdateAntiDeadzone = onUpdateAntiDeadzone,
-                                onUpdatePreset = onUpdatePreset
-                            )
-                        }
-                    }
+                            .fillMaxHeight()
+                    )
                 }
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(2.dp))
 
                     EditorCanvasStage(
@@ -347,40 +358,78 @@ fun LayoutEditorScreen(
                         onTapControlToInspect = { type -> activeSection = sectionForControl(type) },
                         onUpdatePreset = onUpdatePreset,
                         onOpenHiddenControls = { showHiddenSheet = true },
-                        modifier = Modifier.widthIn(max = 680.dp).align(Alignment.CenterHorizontally)
-                    )
-
-                    ExpressiveSectionBar(
-                        selected = activeSection,
-                        onSelect = { activeSection = it },
-                        modifier = Modifier.widthIn(max = 680.dp).align(Alignment.CenterHorizontally)
-                    )
-
-                    Box(
                         modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .widthIn(max = 680.dp)
+                            .align(Alignment.CenterHorizontally)
+                    )
+
+                    pagedContent(
+                        Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 24.dp),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Box(modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp)) {
-                            EditorSectionContent(
-                                section = activeSection,
-                                preset = preset,
-                                selectedControl = selectedControl,
-                                selectedPlacement = selectedPlacement,
-                                previewCols = previewCols,
-                                antiDeadzone = antiDeadzone,
-                                onSelectControl = onSelectControl,
-                                onUpdateAntiDeadzone = onUpdateAntiDeadzone,
-                                onUpdatePreset = onUpdatePreset
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EditorPagedContent(
+    pagerState: PagerState,
+    activeSection: EditorSection,
+    onSelectSection: (EditorSection) -> Unit,
+    preset: ControllerPreset,
+    selectedControl: ControlType,
+    selectedPlacement: ControlPlacement,
+    previewCols: Int,
+    antiDeadzone: Float,
+    onSelectControl: (ControlType) -> Unit,
+    onUpdateAntiDeadzone: (Float) -> Unit,
+    onUpdatePreset: (ControllerPreset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            val section = EditorSection.entries[page]
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 4.dp, bottom = 96.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 680.dp)
+                ) {
+                    EditorSectionContent(
+                        section = section,
+                        preset = preset,
+                        selectedControl = selectedControl,
+                        selectedPlacement = selectedPlacement,
+                        previewCols = previewCols,
+                        antiDeadzone = antiDeadzone,
+                        onSelectControl = onSelectControl,
+                        onUpdateAntiDeadzone = onUpdateAntiDeadzone,
+                        onUpdatePreset = onUpdatePreset
+                    )
+                }
+            }
+        }
+
+        EditorBottomNav(
+            selected = activeSection,
+            currentPage = pagerState.currentPage,
+            onSelect = onSelectSection,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 
@@ -396,35 +445,25 @@ private fun EditorSectionContent(
     onUpdateAntiDeadzone: (Float) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
-    AnimatedContent(
-        targetState = section,
-        transitionSpec = {
-            fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                fadeOut(spring(stiffness = Spring.StiffnessMedium))
-        },
-        label = "editor_section_content"
-    ) { target ->
-        when (target) {
-            EditorSection.BUTTONS -> ButtonsPanel(
-                preset = preset,
-                selectedControl = selectedControl,
-                onSelectControl = onSelectControl,
-                onUpdatePreset = onUpdatePreset
-            )
+    when (section) {
+        EditorSection.BUTTONS -> ButtonsPanel(
+            preset = preset,
+            selectedControl = selectedControl,
+            onUpdatePreset = onUpdatePreset
+        )
 
-            EditorSection.STICKS -> SticksPanel(
-                preset = preset,
-                antiDeadzone = antiDeadzone,
-                onUpdateAntiDeadzone = onUpdateAntiDeadzone,
-                onUpdatePreset = onUpdatePreset
-            )
+        EditorSection.STICKS -> SticksPanel(
+            preset = preset,
+            antiDeadzone = antiDeadzone,
+            onUpdateAntiDeadzone = onUpdateAntiDeadzone,
+            onUpdatePreset = onUpdatePreset
+        )
 
-            EditorSection.CANVAS -> CanvasPanel(
-                preset = preset,
-                previewCols = previewCols,
-                onUpdatePreset = onUpdatePreset
-            )
-        }
+        EditorSection.CANVAS -> CanvasPanel(
+            preset = preset,
+            previewCols = previewCols,
+            onUpdatePreset = onUpdatePreset
+        )
     }
 }
 

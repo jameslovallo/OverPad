@@ -5,9 +5,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -20,9 +22,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -116,37 +122,25 @@ internal fun sectionForControl(control: ControlType): EditorSection =
     }
 
 @Composable
-internal fun ExpressiveSectionBar(
+internal fun EditorNavCapsule(
     selected: EditorSection,
+    currentPage: Int,
     onSelect: (EditorSection) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            EditorSection.entries.forEachIndexed { index, section ->
+            EditorSection.entries.forEach { section ->
                 val isSelected = section == selected
-                val isFirst = index == 0
-                val isLast = index == EditorSection.entries.lastIndex
-
-                val cornerStart by animateDpAsState(
-                    targetValue = if (isSelected || isFirst) 24.dp else 10.dp,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "seg_start_${section.name}"
-                )
-                val cornerEnd by animateDpAsState(
-                    targetValue = if (isSelected || isLast) 24.dp else 10.dp,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "seg_end_${section.name}"
-                )
+                val showText = section.ordinal == currentPage
                 val containerColor by animateColorAsState(
                     targetValue = if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer
@@ -154,7 +148,7 @@ internal fun ExpressiveSectionBar(
                         Color.Transparent
                     },
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "seg_bg_${section.name}"
+                    label = "nav_bg_${section.name}"
                 )
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) {
@@ -163,47 +157,78 @@ internal fun ExpressiveSectionBar(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "seg_fg_${section.name}"
-                )
-
-                val itemShape = RoundedCornerShape(
-                    topStart = cornerStart,
-                    bottomStart = cornerStart,
-                    topEnd = cornerEnd,
-                    bottomEnd = cornerEnd
+                    label = "nav_fg_${section.name}"
                 )
 
                 Surface(
-                    shape = itemShape,
+                    onClick = { onSelect(section) },
+                    shape = RoundedCornerShape(50),
                     color = containerColor,
                     contentColor = contentColor,
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(itemShape)
-                        .clickable { onSelect(section) }
                         .testTag("editor_section_${section.name.lowercase()}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(
+                            horizontal = if (showText) 16.dp else 14.dp,
+                            vertical = 10.dp
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = section.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
+                            contentDescription = section.label,
+                            modifier = Modifier.size(20.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = section.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        AnimatedVisibility(
+                            visible = showText,
+                            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                                expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)),
+                            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                                shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium))
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = section.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun EditorBottomNav(
+    selected: EditorSection,
+    currentPage: Int,
+    onSelect: (EditorSection) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            EditorNavCapsule(
+                selected = selected,
+                currentPage = currentPage,
+                onSelect = onSelect
+            )
         }
     }
 }
@@ -216,7 +241,6 @@ internal fun ControlInspectorPanel(
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Calm Hero Identity Card for the tapped control
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -225,88 +249,30 @@ internal fun ControlInspectorPanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ControlGlyphBadge(
-                        controlType = selectedControl,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = selectedControl.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = selectedControl.xinputBinding,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
+                Text(
+                    text = selectedControl.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (selectedControl.canHide) {
                     Spacer(Modifier.width(10.dp))
-                    val visible = selectedPlacement.visible
-                    val pillBg by animateColorAsState(
-                        targetValue = if (visible) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "visibility_pill_bg"
-                    )
-                    val pillFg by animateColorAsState(
-                        targetValue = if (visible) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "visibility_pill_fg"
-                    )
-                    Surface(
-                        onClick = {
+                    Switch(
+                        checked = selectedPlacement.visible,
+                        onCheckedChange = { visible ->
                             onUpdatePreset(
-                                preset.updatePlacement(selectedPlacement.copy(visible = !visible))
+                                preset.updatePlacement(selectedPlacement.copy(visible = visible))
                             )
                         },
-                        shape = RoundedCornerShape(50),
-                        color = pillBg,
-                        contentColor = pillFg,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("control_visibility_toggle")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (visible) "Shown" else "Hidden",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
+                        modifier = Modifier.testTag("control_visibility_toggle")
+                    )
                 }
             }
         }
@@ -330,8 +296,7 @@ internal fun ControlInspectorPanel(
                     !isDpad
             ) {
                 ExpressiveSliderItem(
-                    icon = Icons.Default.AspectRatio,
-                    title = "Control Size",
+                    title = "Size",
                     valueText = "${(selectedPlacement.scale * 100).roundToInt()}%",
                     value = selectedPlacement.scale,
                     valueRange = GridSnapper.MIN_SCALE..GridSnapper.MAX_SCALE,
@@ -370,7 +335,7 @@ internal fun ControlInspectorPanel(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Button Shape",
+                            text = "Shape",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -461,8 +426,7 @@ internal fun ControlInspectorPanel(
                     isLast = !selectedControl.supportsToggle && !hasTriggerAimControls && !showAdsButtonOption
                 ) {
                     IconPickerRow(
-                        title = "Control Icon",
-                        subtitle = "Swipe the row. Tap up to two icons to show them with a slash.",
+                        title = "Icon",
                         selected = controlIconPair(selectedPlacement.icon, selectedPlacement.icon2),
                         onSelect = { icons ->
                             onUpdatePreset(
@@ -486,7 +450,7 @@ internal fun ControlInspectorPanel(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         IconPickerRow(
-                            title = "Up Arrow Icon",
+                            title = "Up Arrow",
                             selected = controlIconPair(selectedPlacement.dpadUpIcon, selectedPlacement.dpadUpIcon2),
                             onSelect = { icons ->
                                 onUpdatePreset(
@@ -502,7 +466,7 @@ internal fun ControlInspectorPanel(
                             compact = true
                         )
                         IconPickerRow(
-                            title = "Down Arrow Icon",
+                            title = "Down Arrow",
                             selected = controlIconPair(selectedPlacement.dpadDownIcon, selectedPlacement.dpadDownIcon2),
                             onSelect = { icons ->
                                 onUpdatePreset(
@@ -518,7 +482,7 @@ internal fun ControlInspectorPanel(
                             compact = true
                         )
                         IconPickerRow(
-                            title = "Left Arrow Icon",
+                            title = "Left Arrow",
                             selected = controlIconPair(selectedPlacement.dpadLeftIcon, selectedPlacement.dpadLeftIcon2),
                             onSelect = { icons ->
                                 onUpdatePreset(
@@ -534,7 +498,7 @@ internal fun ControlInspectorPanel(
                             compact = true
                         )
                         IconPickerRow(
-                            title = "Right Arrow Icon",
+                            title = "Right Arrow",
                             selected = controlIconPair(selectedPlacement.dpadRightIcon, selectedPlacement.dpadRightIcon2),
                             onSelect = { icons ->
                                 onUpdatePreset(
@@ -556,9 +520,7 @@ internal fun ControlInspectorPanel(
             if (selectedControl.supportsToggle) {
                 item(isFirst = false, isLast = !hasTriggerAimControls && !showAdsButtonOption) {
                     ExpressiveSwitchItem(
-                        icon = Icons.Rounded.CenterFocusStrong,
-                        title = "Toggle Mode",
-                        subtitle = "Tap once to hold active until tapped again",
+                        title = "Toggle",
                         checked = selectedPlacement.toggleable,
                         onCheckedChange = { enabled ->
                             onUpdatePreset(
@@ -573,8 +535,7 @@ internal fun ControlInspectorPanel(
             if (showAdsButtonOption) {
                 item(isFirst = false, isLast = !hasTriggerAimControls) {
                     ButtonPickerDropdown(
-                        title = "Bind Control",
-                        subtitle = "Press or steer this control while ${selectedControl.displayName} is held. Drag away to steer a bound thumbstick.",
+                        title = "Bind",
                         selected = selectedPlacement.adsButton,
                         options = adsOptions,
                         onSelect = { button ->
@@ -592,9 +553,7 @@ internal fun ControlInspectorPanel(
             if (hasTriggerAimControls) {
                 item(isFirst = false, isLast = true) {
                     ExpressiveSwitchItem(
-                        icon = Icons.Rounded.AdsClick,
-                        title = "Trigger Swipe Look (LT / RT)",
-                        subtitle = "Swipe while holding this trigger to track targets",
+                        title = "Aim while pressed",
                         checked = preset.triggerDragAimEnabled,
                         onCheckedChange = { enabled ->
                             onUpdatePreset(preset.copy(triggerDragAimEnabled = enabled))
@@ -611,89 +570,19 @@ internal fun ControlInspectorPanel(
 internal fun ButtonsPanel(
     preset: ControllerPreset,
     selectedControl: ControlType,
-    onSelectControl: (ControlType) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     val buttonControls = remember {
         ControlType.entries.filter { it != ControlType.LEFT_STICK && it != ControlType.RIGHT_STICK }
     }
-    val activeButton = selectedControl.takeIf { it in buttonControls }
+    val activeButton = selectedControl.takeIf { it in buttonControls } ?: buttonControls.first()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ControlSelectorRow(
-            controls = buttonControls,
-            selected = activeButton,
-            onSelect = onSelectControl
+        ControlInspectorPanel(
+            preset = preset,
+            selectedControl = activeButton,
+            selectedPlacement = preset.placementFor(activeButton),
+            onUpdatePreset = onUpdatePreset
         )
-        if (activeButton != null) {
-            ControlInspectorPanel(
-                preset = preset,
-                selectedControl = activeButton,
-                selectedPlacement = preset.placementFor(activeButton),
-                onUpdatePreset = onUpdatePreset
-            )
-        }
-    }
-}
-
-@Composable
-private fun ControlSelectorRow(
-    controls: List<ControlType>,
-    selected: ControlType?,
-    onSelect: (ControlType) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        controls.forEach { control ->
-            val isSelected = control == selected
-            Surface(
-                onClick = { onSelect(control) },
-                shape = RoundedCornerShape(16.dp),
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                contentColor = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("editor_control_chip_${control.name.lowercase()}")
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    ControlGlyphBadge(
-                        controlType = control,
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        contentColor = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        badgeSize = 28.dp,
-                        iconSize = 16.dp
-                    )
-                    Text(
-                        text = control.shortLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -717,9 +606,7 @@ internal fun SticksPanel(
         ExpressiveGroupedStack {
             item(isFirst = true, isLast = true) {
                 ExpressiveSwitchItem(
-                    icon = Icons.Default.SwipeLeft,
-                    title = "Left-Half Screen Move",
-                    subtitle = "Touch anywhere on the left half to move",
+                    title = "Left Half Move",
                     checked = preset.leftMoveZoneEnabled,
                     onCheckedChange = { enabled ->
                         val updatedControls = preset.controls.map {
@@ -748,9 +635,7 @@ internal fun SticksPanel(
         ExpressiveGroupedStack {
             item(isFirst = true, isLast = true) {
                 ExpressiveSwitchItem(
-                    icon = Icons.Default.SwipeRight,
-                    title = "Right-Half Screen Look",
-                    subtitle = "Swipe anywhere on the right half to aim",
+                    title = "Right Half Look",
                     checked = preset.fpsRightZoneEnabled,
                     onCheckedChange = { onUpdatePreset(preset.copy(fpsRightZoneEnabled = it)) }
                 )
@@ -787,8 +672,7 @@ private fun SprintButtonDropdown(
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     ButtonPickerDropdown(
-        title = "Sprint button",
-        subtitle = "Hold left stick fully forward for 1.5 seconds to hold this button. Release the stick or pull backward to release it.",
+        title = "Sprint",
         selected = preset.sprintButton,
         options = SPRINT_BUTTON_CONTROLS,
         onSelect = { button ->
@@ -802,7 +686,7 @@ private fun SprintButtonDropdown(
 @Composable
 private fun ButtonPickerDropdown(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     selected: ControlType?,
     options: List<ControlType>,
     onSelect: (ControlType?) -> Unit,
@@ -822,11 +706,13 @@ private fun ButtonPickerDropdown(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Box(modifier = Modifier.fillMaxWidth()) {
             Surface(
@@ -892,7 +778,6 @@ private fun IconPickerRow(
     selected: List<ControlIcon>,
     onSelect: (List<ControlIcon>) -> Unit,
     tagPrefix: String,
-    subtitle: String? = null,
     compact: Boolean = false
 ) {
     val options = remember { ControlIcon.alphabeticalOptions() }
@@ -903,57 +788,11 @@ private fun IconPickerRow(
             .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (selected.isNotEmpty()) {
-                ControlIconPairGlyph(
-                    icons = selected,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    size = 20.dp
-                )
-                Text(
-                    text = selected.joinToString(" / ") { it.displayName },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "Clear",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onSelect(emptyList()) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .testTag("${tagPrefix}_clear")
-                )
-            } else {
-                Text(
-                    text = "None",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -961,6 +800,41 @@ private fun IconPickerRow(
                 .testTag("${tagPrefix}_row"),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            val noneSelected = selected.isEmpty()
+            Surface(
+                onClick = { onSelect(emptyList()) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (noneSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (noneSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier
+                    .heightIn(min = 56.dp)
+                    .testTag("${tagPrefix}_option_none")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "None",
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
+                }
+            }
             options.forEach { iconOption ->
                 val isSelected = iconOption in selected
                 Surface(
@@ -1018,7 +892,7 @@ internal fun CanvasSettingsPanel(
         item(isFirst = true, isLast = false) {
             ExpressiveSliderItem(
                 icon = Icons.Default.Opacity,
-                title = "Overlay Opacity",
+                title = "Opacity",
                 valueText = "${(preset.opacity * 100).roundToInt()}%",
                 value = preset.opacity,
                 valueRange = GridSnapper.MIN_OPACITY..GridSnapper.MAX_OPACITY,
@@ -1032,9 +906,7 @@ internal fun CanvasSettingsPanel(
 
         item(isFirst = false, isLast = false) {
             ExpressiveSwitchItem(
-                icon = Icons.Default.GridOn,
                 title = "Snap to Grid",
-                subtitle = "Align dragged controls cleanly to grid lines",
                 checked = preset.snapToGrid,
                 onCheckedChange = { onUpdatePreset(preset.copy(snapToGrid = it)) }
             )
@@ -1052,18 +924,11 @@ internal fun CanvasSettingsPanel(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "Grid Divisions",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Controls placement density across the screen",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Grid",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     ValueBadge(text = "${preset.gridRows} × $previewCols")
                 }
 
@@ -1159,8 +1024,7 @@ private fun AimControlPanel(
                 item(isFirst = true, isLast = false) {
                     ExpressiveSliderItem(
                         icon = Icons.Default.Tune,
-                        title = "Look Sensitivity",
-                        subtitle = "Perceptual 1–10 look speed (5 default)",
+                        title = "Sensitivity",
                         valueText = TouchMouseLookFilter.formatSensitivityLabel(clampedSensitivity),
                         value = clampedSensitivity,
                         valueRange = TouchMouseLookFilter.MIN_SENSITIVITY..TouchMouseLookFilter.MAX_SENSITIVITY,
@@ -1177,8 +1041,7 @@ private fun AimControlPanel(
                 item(isFirst = false, isLast = false) {
                     ExpressiveSliderItem(
                         icon = Icons.Rounded.CenterFocusStrong,
-                        title = "Deadzone Boost",
-                        subtitle = "Overcomes game stick deadzones on micro-aim",
+                        title = "Deadzone",
                         valueText = "${(antiDeadzone * 100).roundToInt()}%",
                         value = antiDeadzone.coerceIn(
                             TouchMouseLookFilter.MIN_ANTI_DEADZONE,
@@ -1195,9 +1058,7 @@ private fun AimControlPanel(
 
                 item(isFirst = false, isLast = true) {
                     ExpressiveSwitchItem(
-                        icon = Icons.Rounded.SwapVert,
-                        title = "Invert Right Y",
-                        subtitle = "Flip vertical camera look direction",
+                        title = "Invert Y",
                         checked = preset.invertRightY,
                         onCheckedChange = { onUpdatePreset(preset.copy(invertRightY = it)) }
                     )
@@ -1451,7 +1312,7 @@ fun ExpressiveGroupedStack(
 
 @Composable
 fun ExpressiveSliderItem(
-    icon: ImageVector,
+    icon: ImageVector? = null,
     title: String,
     subtitle: String? = null,
     valueText: String,
@@ -1477,7 +1338,9 @@ fun ExpressiveSliderItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                LeadingOptionIcon(icon = icon)
+                if (icon != null) {
+                    LeadingOptionIcon(icon = icon)
+                }
                 Column {
                     Text(
                         text = title,
@@ -1512,9 +1375,9 @@ fun ExpressiveSliderItem(
 
 @Composable
 fun ExpressiveSwitchItem(
-    icon: ImageVector,
+    icon: ImageVector? = null,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     switchTag: String? = null
@@ -1533,21 +1396,25 @@ fun ExpressiveSwitchItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            LeadingOptionIcon(
-                icon = icon,
-                highlighted = checked
-            )
+            if (icon != null) {
+                LeadingOptionIcon(
+                    icon = icon,
+                    highlighted = checked
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
