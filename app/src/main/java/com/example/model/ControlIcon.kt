@@ -14,6 +14,7 @@ enum class ControlIcon(val displayName: String) {
     BOMB("Bomb"),
     BOOT("Boot"),
     BOW("Bow"),
+    BREATH("Breath"),
     BULLET("Bullet"),
     CAMPFIRE("Campfire"),
     CAR("Car"),
@@ -56,8 +57,9 @@ enum class ControlIcon(val displayName: String) {
     STAR("Star"),
     STOPWATCH("Stopwatch"),
     SWORD("Sword"),
-    TOUCH_INTERACT("Touch / Interact"),
     TROPHY("Trophy"),
+    USE("Use"),
+    WINGSUIT("Wingsuit"),
     WRENCH("Wrench");
 
     companion object {

@@ -55,7 +55,8 @@ object PresetJsonMapper {
 
     fun fromJson(json: String): List<ControlPlacement> {
         return runCatching {
-            adapter.fromJson(json)?.items ?: emptyList()
+            val migrated = json.replace("\"TOUCH_INTERACT\"", "\"USE\"")
+            adapter.fromJson(migrated)?.items ?: emptyList()
         }.getOrDefault(emptyList())
     }
 }

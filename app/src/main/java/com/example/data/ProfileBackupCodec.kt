@@ -75,7 +75,7 @@ object ProfileBackupCodec {
     }
 
     fun decodeBackup(json: String): OverPadProfileBackup {
-        val trimmed = json.trim()
+        val trimmed = json.trim().replace("\"TOUCH_INTERACT\"", "\"USE\"")
         require(trimmed.isNotEmpty()) { "Profile backup file is empty." }
 
         val parsedBackup = runCatching { backupAdapter.fromJson(trimmed) }.getOrNull()

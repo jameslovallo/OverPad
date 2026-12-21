@@ -87,6 +87,7 @@ val ControlIcon.drawableRes: Int
         ControlIcon.BOMB -> R.drawable.ic_control_bomb
         ControlIcon.BOOT -> R.drawable.ic_control_boot
         ControlIcon.BOW -> R.drawable.ic_control_bow
+        ControlIcon.BREATH -> R.drawable.ic_control_breath
         ControlIcon.BULLET -> R.drawable.ic_control_bullet
         ControlIcon.CAMPFIRE -> R.drawable.ic_control_campfire
         ControlIcon.CAR -> R.drawable.ic_control_car
@@ -129,8 +130,9 @@ val ControlIcon.drawableRes: Int
         ControlIcon.STAR -> R.drawable.ic_control_star
         ControlIcon.STOPWATCH -> R.drawable.ic_control_stopwatch
         ControlIcon.SWORD -> R.drawable.ic_control_sword
-        ControlIcon.TOUCH_INTERACT -> R.drawable.ic_control_touch_interact
         ControlIcon.TROPHY -> R.drawable.ic_control_trophy
+        ControlIcon.USE -> R.drawable.ic_control_use
+        ControlIcon.WINGSUIT -> R.drawable.ic_control_wingsuit
         ControlIcon.WRENCH -> R.drawable.ic_control_wrench
     }
 
