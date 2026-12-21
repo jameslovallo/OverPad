@@ -23,10 +23,15 @@ data class ControlPlacement(
     val toggleable: Boolean = false,
     val adsButton: ControlType? = null,
     val icon: ControlIcon? = null,
+    val icon2: ControlIcon? = null,
     val dpadUpIcon: ControlIcon? = null,
+    val dpadUpIcon2: ControlIcon? = null,
     val dpadDownIcon: ControlIcon? = null,
+    val dpadDownIcon2: ControlIcon? = null,
     val dpadLeftIcon: ControlIcon? = null,
-    val dpadRightIcon: ControlIcon? = null
+    val dpadLeftIcon2: ControlIcon? = null,
+    val dpadRightIcon: ControlIcon? = null,
+    val dpadRightIcon2: ControlIcon? = null
 ) {
     fun resolvedShape(): ButtonShape =
         if (type.supportsShape) (shape ?: type.defaultShape) else type.defaultShape

@@ -116,11 +116,16 @@ object ProfileBackupCodec {
                     adsButton = placement.adsButton?.takeIf {
                         isValidAdsBinding(placement.type, it)
                     },
-                    icon = if (placement.type == ControlType.DPAD) null else placement.icon,
-                    dpadUpIcon = if (placement.type == ControlType.DPAD) placement.dpadUpIcon else null,
-                    dpadDownIcon = if (placement.type == ControlType.DPAD) placement.dpadDownIcon else null,
-                    dpadLeftIcon = if (placement.type == ControlType.DPAD) placement.dpadLeftIcon else null,
-                    dpadRightIcon = if (placement.type == ControlType.DPAD) placement.dpadRightIcon else null
+                    icon = if (placement.type == ControlType.DPAD) null else placement.icon ?: placement.icon2,
+                    icon2 = if (placement.type == ControlType.DPAD) null else placement.icon2.takeIf { placement.icon != null },
+                    dpadUpIcon = if (placement.type == ControlType.DPAD) placement.dpadUpIcon ?: placement.dpadUpIcon2 else null,
+                    dpadUpIcon2 = if (placement.type == ControlType.DPAD) placement.dpadUpIcon2.takeIf { placement.dpadUpIcon != null } else null,
+                    dpadDownIcon = if (placement.type == ControlType.DPAD) placement.dpadDownIcon ?: placement.dpadDownIcon2 else null,
+                    dpadDownIcon2 = if (placement.type == ControlType.DPAD) placement.dpadDownIcon2.takeIf { placement.dpadDownIcon != null } else null,
+                    dpadLeftIcon = if (placement.type == ControlType.DPAD) placement.dpadLeftIcon ?: placement.dpadLeftIcon2 else null,
+                    dpadLeftIcon2 = if (placement.type == ControlType.DPAD) placement.dpadLeftIcon2.takeIf { placement.dpadLeftIcon != null } else null,
+                    dpadRightIcon = if (placement.type == ControlType.DPAD) placement.dpadRightIcon ?: placement.dpadRightIcon2 else null,
+                    dpadRightIcon2 = if (placement.type == ControlType.DPAD) placement.dpadRightIcon2.takeIf { placement.dpadRightIcon != null } else null
                 )
             }
         )

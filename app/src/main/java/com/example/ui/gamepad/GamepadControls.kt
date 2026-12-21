@@ -55,6 +55,7 @@ import com.example.model.ControlIcon
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
+import com.example.model.controlIconPair
 import com.example.model.PresetCategory
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.GamepadButtonFontFamily
@@ -161,7 +162,7 @@ fun GamepadControlNode(
                     mouseLookMode = isFpsRightMouse,
                     sensitivity = preset.fpsLookSensitivity,
                     antiDeadzone = antiDeadzone,
-                    icon = placement.icon,
+                    icons = controlIconPair(placement.icon, placement.icon2),
                     onDeflect = { x, y ->
                         if (type == ControlType.LEFT_STICK) {
                             engine?.updateLeftStick(x, y)
@@ -177,10 +178,10 @@ fun GamepadControlNode(
                 DPadWidget(
                     shape = composeShape,
                     interactive = interactive,
-                    upIcon = placement.dpadUpIcon,
-                    downIcon = placement.dpadDownIcon,
-                    leftIcon = placement.dpadLeftIcon,
-                    rightIcon = placement.dpadRightIcon,
+                    upIcons = controlIconPair(placement.dpadUpIcon, placement.dpadUpIcon2),
+                    downIcons = controlIconPair(placement.dpadDownIcon, placement.dpadDownIcon2),
+                    leftIcons = controlIconPair(placement.dpadLeftIcon, placement.dpadLeftIcon2),
+                    rightIcons = controlIconPair(placement.dpadRightIcon, placement.dpadRightIcon2),
                     onDirectionChanged = { dir -> engine?.updateDPad(dir) },
                     onTouchDown = { performHaptic() }
                 )
@@ -196,7 +197,7 @@ fun GamepadControlNode(
                     interactive = interactive,
                     dragTrackingEnabled = preset.triggerDragAimEnabled || adsTargetNeedsDrag,
                     antiDeadzone = antiDeadzone,
-                    icon = placement.icon,
+                    icons = controlIconPair(placement.icon, placement.icon2),
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateTriggerWithDragAim(type, pressed, dragX, dragY)
                     },
@@ -211,7 +212,7 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
-                    icon = placement.icon,
+                    icons = controlIconPair(placement.icon, placement.icon2),
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateControlWithDrag(type, pressed, dragX, dragY)
                     },
@@ -223,7 +224,7 @@ fun GamepadControlNode(
                 SettingsOverlayButton(
                     shape = composeShape,
                     interactive = interactive,
-                    icon = placement.icon,
+                    icons = controlIconPair(placement.icon, placement.icon2),
                     onClick = {
                         performHaptic()
                         onSettingsClick?.invoke()
@@ -238,7 +239,7 @@ fun GamepadControlNode(
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
-                    icon = placement.icon,
+                    icons = controlIconPair(placement.icon, placement.icon2),
                     onUpdate = { pressed, dragX, dragY ->
                         engine?.updateControlWithDrag(type, pressed, dragX, dragY)
                     },
@@ -258,7 +259,7 @@ private fun ThumbstickWidget(
     mouseLookMode: Boolean = false,
     sensitivity: Float = TouchMouseLookFilter.DEFAULT_SENSITIVITY,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
-    icon: ControlIcon? = null,
+    icons: List<ControlIcon> = emptyList(),
     onDeflect: (Float, Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -471,10 +472,10 @@ private fun ThumbstickWidget(
                 center = capCenter
             )
         }
-        if (icon != null) {
+        if (icons.isNotEmpty()) {
             val minDimDp = minOf(maxWidth, maxHeight)
-            ControlIconGlyph(
-                icon = icon,
+            ControlIconPairGlyph(
+                icons = icons,
                 tint = if (active) Color.White else TextPrimary,
                 size = minDimDp * 0.24f,
                 modifier = Modifier.offset(
@@ -490,10 +491,10 @@ private fun ThumbstickWidget(
 private fun DPadWidget(
     shape: Shape,
     interactive: Boolean,
-    upIcon: ControlIcon? = null,
-    downIcon: ControlIcon? = null,
-    leftIcon: ControlIcon? = null,
-    rightIcon: ControlIcon? = null,
+    upIcons: List<ControlIcon> = emptyList(),
+    downIcons: List<ControlIcon> = emptyList(),
+    leftIcons: List<ControlIcon> = emptyList(),
+    rightIcons: List<ControlIcon> = emptyList(),
     onDirectionChanged: (DPadDirectionState) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -713,45 +714,53 @@ private fun DPadWidget(
                 )
             }
 
-            // Up arrow
-            val upTip = Offset(cx, if (upIcon != null) cy - h * 0.24f else cy - tipDistY)
-            drawStemmedArrow(
-                stemStart = Offset(cx, cy - stemStartY),
-                tip = upTip,
-                wing1 = Offset(upTip.x - headWing, upTip.y + headBack),
-                wing2 = Offset(upTip.x + headWing, upTip.y + headBack),
-                lit = dpadState.up
-            )
+            // Up arrow (hidden when a custom icon replaces it)
+            if (upIcons.isEmpty()) {
+                val upTip = Offset(cx, cy - tipDistY)
+                drawStemmedArrow(
+                    stemStart = Offset(cx, cy - stemStartY),
+                    tip = upTip,
+                    wing1 = Offset(upTip.x - headWing, upTip.y + headBack),
+                    wing2 = Offset(upTip.x + headWing, upTip.y + headBack),
+                    lit = dpadState.up
+                )
+            }
 
-            // Down arrow
-            val downTip = Offset(cx, if (downIcon != null) cy + h * 0.24f else cy + tipDistY)
-            drawStemmedArrow(
-                stemStart = Offset(cx, cy + stemStartY),
-                tip = downTip,
-                wing1 = Offset(downTip.x - headWing, downTip.y - headBack),
-                wing2 = Offset(downTip.x + headWing, downTip.y - headBack),
-                lit = dpadState.down
-            )
+            // Down arrow (hidden when a custom icon replaces it)
+            if (downIcons.isEmpty()) {
+                val downTip = Offset(cx, cy + tipDistY)
+                drawStemmedArrow(
+                    stemStart = Offset(cx, cy + stemStartY),
+                    tip = downTip,
+                    wing1 = Offset(downTip.x - headWing, downTip.y - headBack),
+                    wing2 = Offset(downTip.x + headWing, downTip.y - headBack),
+                    lit = dpadState.down
+                )
+            }
 
-            // Left arrow
-            val leftTip = Offset(if (leftIcon != null) cx - w * 0.24f else cx - tipDistX, cy)
-            drawStemmedArrow(
-                stemStart = Offset(cx - stemStartX, cy),
-                tip = leftTip,
-                wing1 = Offset(leftTip.x + headBack, leftTip.y - headWing),
-                wing2 = Offset(leftTip.x + headBack, leftTip.y + headWing),
-                lit = dpadState.left
-            )
+            // Left arrow (hidden when a custom icon replaces it)
+            if (leftIcons.isEmpty()) {
+                val leftTip = Offset(cx - tipDistX, cy)
+                drawStemmedArrow(
+                    stemStart = Offset(cx - stemStartX, cy),
+                    tip = leftTip,
+                    wing1 = Offset(leftTip.x + headBack, leftTip.y - headWing),
+                    wing2 = Offset(leftTip.x + headBack, leftTip.y + headWing),
+                    lit = dpadState.left
+                )
+            }
 
-            // Right arrow
-            val rightTip = Offset(if (rightIcon != null) cx + w * 0.24f else cx + tipDistX, cy)
-            drawStemmedArrow(
-                stemStart = Offset(cx + stemStartX, cy),
-                tip = rightTip,
-                wing1 = Offset(rightTip.x - headBack, rightTip.y - headWing),
-                wing2 = Offset(rightTip.x - headBack, rightTip.y + headWing),
-                lit = dpadState.right
-            )
+            // Right arrow (hidden when a custom icon replaces it)
+            if (rightIcons.isEmpty()) {
+                val rightTip = Offset(cx + tipDistX, cy)
+                drawStemmedArrow(
+                    stemStart = Offset(cx + stemStartX, cy),
+                    tip = rightTip,
+                    wing1 = Offset(rightTip.x - headBack, rightTip.y - headWing),
+                    wing2 = Offset(rightTip.x - headBack, rightTip.y + headWing),
+                    lit = dpadState.right
+                )
+            }
 
             // Live flick puck feedback while touching
             if (touching) {
@@ -776,45 +785,45 @@ private fun DPadWidget(
                 )
             }
         }
-        val dpadIconSize = minOf(maxWidth, maxHeight) * 0.17f
-        if (upIcon != null) {
-            ControlIconGlyph(
-                icon = upIcon,
+        val dpadIconSize = minOf(maxWidth, maxHeight) * 0.24f
+        if (upIcons.isNotEmpty()) {
+            ControlIconPairGlyph(
+                icons = upIcons,
                 tint = if (dpadState.up) ElectricCyan else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = maxHeight * 0.14f - dpadIconSize / 2f)
+                    .offset(y = maxHeight * 0.26f - dpadIconSize / 2f)
             )
         }
-        if (downIcon != null) {
-            ControlIconGlyph(
-                icon = downIcon,
+        if (downIcons.isNotEmpty()) {
+            ControlIconPairGlyph(
+                icons = downIcons,
                 tint = if (dpadState.down) ElectricCyan else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .offset(y = -(maxHeight * 0.14f - dpadIconSize / 2f))
+                    .offset(y = -(maxHeight * 0.26f - dpadIconSize / 2f))
             )
         }
-        if (leftIcon != null) {
-            ControlIconGlyph(
-                icon = leftIcon,
+        if (leftIcons.isNotEmpty()) {
+            ControlIconPairGlyph(
+                icons = leftIcons,
                 tint = if (dpadState.left) ElectricCyan else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .offset(x = maxWidth * 0.14f - dpadIconSize / 2f)
+                    .offset(x = maxWidth * 0.26f - dpadIconSize / 2f)
             )
         }
-        if (rightIcon != null) {
-            ControlIconGlyph(
-                icon = rightIcon,
+        if (rightIcons.isNotEmpty()) {
+            ControlIconPairGlyph(
+                icons = rightIcons,
                 tint = if (dpadState.right) ElectricCyan else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .offset(x = -(maxWidth * 0.14f - dpadIconSize / 2f))
+                    .offset(x = -(maxWidth * 0.26f - dpadIconSize / 2f))
             )
         }
     }
@@ -830,7 +839,7 @@ private fun TriggerDragAimWidget(
     interactive: Boolean,
     dragTrackingEnabled: Boolean,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
-    icon: ControlIcon? = null,
+    icons: List<ControlIcon> = emptyList(),
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -1014,8 +1023,8 @@ private fun TriggerDragAimWidget(
         }
         val iconTint = if (effectivePressed) Color.White else TextPrimary
         val iconSizeDp = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
-        if (icon != null) {
-            ControlIconGlyph(icon = icon, tint = iconTint, size = iconSizeDp)
+        if (icons.isNotEmpty()) {
+            ControlIconPairGlyph(icons = icons, tint = iconTint, size = iconSizeDp)
         } else {
             GamepadControlIcon(
                 controlType = controlType,
@@ -1043,7 +1052,7 @@ private fun FaceButtonWidget(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
-    icon: ControlIcon? = null,
+    icons: List<ControlIcon> = emptyList(),
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -1151,9 +1160,9 @@ private fun FaceButtonWidget(
     ) {
         val minDim = minOf(maxWidth, maxHeight)
         val labelColor = if (effectivePressed) Color.White else accentColor
-        if (icon != null) {
-            ControlIconGlyph(
-                icon = icon,
+        if (icons.isNotEmpty()) {
+            ControlIconPairGlyph(
+                icons = icons,
                 tint = labelColor,
                 size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
             )
@@ -1186,7 +1195,7 @@ private fun CapsuleGamepadButton(
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
-    icon: ControlIcon? = null,
+    icons: List<ControlIcon> = emptyList(),
     onUpdate: (pressed: Boolean, dragX: Float, dragY: Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -1287,8 +1296,8 @@ private fun CapsuleGamepadButton(
     ) {
         val minDim = minOf(maxWidth, maxHeight)
         when {
-            icon != null -> ControlIconGlyph(
-                icon = icon,
+            icons.isNotEmpty() -> ControlIconPairGlyph(
+                icons = icons,
                 tint = contentTint,
                 size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
             )
@@ -1352,7 +1361,7 @@ private fun ToggleLatchIndicator(
 private fun SettingsOverlayButton(
     shape: Shape,
     interactive: Boolean,
-    icon: ControlIcon? = null,
+    icons: List<ControlIcon> = emptyList(),
     onClick: () -> Unit
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -1405,9 +1414,9 @@ private fun SettingsOverlayButton(
             .then(touchMod),
         contentAlignment = Alignment.Center
     ) {
-        if (icon != null) {
-            ControlIconGlyph(
-                icon = icon,
+        if (icons.isNotEmpty()) {
+            ControlIconPairGlyph(
+                icons = icons,
                 tint = contentTint,
                 size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
             )

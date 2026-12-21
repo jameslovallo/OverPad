@@ -5,6 +5,8 @@ import com.example.data.ProfileBackupCodec
 import com.example.model.AppPresetBinding
 import com.example.model.ButtonShape
 import com.example.model.ControlIcon
+import com.example.model.controlIconPair
+import com.example.model.toggleControlIconSelection
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.DefaultPresets
@@ -1160,60 +1162,133 @@ class OverPadEngineTest {
                 "Arrow Up",
                 "Axe",
                 "Backpack",
+                "Binoculars",
+                "Bomb",
+                "Boot",
                 "Bow",
                 "Bullet",
+                "Campfire",
                 "Car",
+                "Chest",
+                "Coin",
                 "Crosshairs",
+                "Crouch",
+                "Crown",
+                "Diamond",
+                "Door",
+                "Eye",
                 "Fist",
+                "Flag",
+                "Flashlight",
+                "Gamepad",
                 "Grenade",
+                "Hammer",
+                "Health Kit",
+                "Heart",
+                "Helmet",
+                "Home",
                 "Horse",
+                "Jump",
+                "Key",
                 "Knife",
+                "Ladder",
+                "Lock",
+                "Map",
                 "Molotov",
                 "Paw",
+                "Phone",
+                "Photo",
+                "Pistol",
+                "Potion",
+                "Quest Marker",
+                "Rocket",
+                "Save",
+                "Shield",
+                "Skull",
+                "Star",
+                "Stopwatch",
                 "Sword",
-                "Touch / Interact"
+                "Touch / Interact",
+                "Trophy",
+                "Wrench"
             ),
             options.map { it.displayName }
         )
-        assertEquals(19, ControlIcon.entries.size)
+        assertEquals(56, ControlIcon.entries.size)
 
         val preset = DefaultPresets.fpsPro()
             .copy(id = "preset_icons", name = "Custom Icons", isBuiltIn = false)
             .let { base ->
                 base.updatePlacement(
-                    base.placementFor(ControlType.BUTTON_A).copy(icon = ControlIcon.SWORD)
+                    base.placementFor(ControlType.BUTTON_A).copy(
+                        icon = ControlIcon.PISTOL,
+                        icon2 = ControlIcon.SWORD
+                    )
                 )
             }
             .let { base ->
                 base.updatePlacement(
                     base.placementFor(ControlType.DPAD).copy(
                         dpadUpIcon = ControlIcon.ARROW_UP,
+                        dpadUpIcon2 = ControlIcon.FLAG,
                         dpadDownIcon = ControlIcon.GRENADE,
+                        dpadDownIcon2 = ControlIcon.BOMB,
                         dpadLeftIcon = ControlIcon.ARROW_LEFT,
-                        dpadRightIcon = ControlIcon.ARROW_RIGHT
+                        dpadRightIcon = ControlIcon.ARROW_RIGHT,
+                        dpadRightIcon2 = ControlIcon.SHIELD
                     )
                 )
             }
 
         val encoded = ProfileBackupCodec.encodeSinglePreset(preset, exportedAtEpochMs = 1700000000000L)
         val restored = ProfileBackupCodec.decodeBackup(encoded).presets.single()
-        assertEquals(ControlIcon.SWORD, restored.placementFor(ControlType.BUTTON_A).icon)
+        assertEquals(ControlIcon.PISTOL, restored.placementFor(ControlType.BUTTON_A).icon)
+        assertEquals(ControlIcon.SWORD, restored.placementFor(ControlType.BUTTON_A).icon2)
         assertEquals(ControlIcon.ARROW_UP, restored.placementFor(ControlType.DPAD).dpadUpIcon)
+        assertEquals(ControlIcon.FLAG, restored.placementFor(ControlType.DPAD).dpadUpIcon2)
         assertEquals(ControlIcon.GRENADE, restored.placementFor(ControlType.DPAD).dpadDownIcon)
+        assertEquals(ControlIcon.BOMB, restored.placementFor(ControlType.DPAD).dpadDownIcon2)
         assertEquals(ControlIcon.ARROW_LEFT, restored.placementFor(ControlType.DPAD).dpadLeftIcon)
         assertEquals(ControlIcon.ARROW_RIGHT, restored.placementFor(ControlType.DPAD).dpadRightIcon)
+        assertEquals(ControlIcon.SHIELD, restored.placementFor(ControlType.DPAD).dpadRightIcon2)
+
+        assertEquals(
+            listOf(ControlIcon.PISTOL, ControlIcon.SWORD),
+            controlIconPair(ControlIcon.PISTOL, ControlIcon.SWORD)
+        )
+        var selection = toggleControlIconSelection(emptyList(), ControlIcon.SWORD)
+        selection = toggleControlIconSelection(selection, ControlIcon.PISTOL)
+        assertEquals(listOf(ControlIcon.SWORD, ControlIcon.PISTOL), selection)
+        selection = toggleControlIconSelection(selection, ControlIcon.AXE)
+        assertEquals(listOf(ControlIcon.PISTOL, ControlIcon.AXE), selection)
+        selection = toggleControlIconSelection(selection, ControlIcon.PISTOL)
+        assertEquals(listOf(ControlIcon.AXE), selection)
 
         val withStrayIcons = preset
             .updatePlacement(
-                preset.placementFor(ControlType.BUTTON_B).copy(dpadUpIcon = ControlIcon.PAW)
+                preset.placementFor(ControlType.BUTTON_B).copy(
+                    dpadUpIcon = ControlIcon.PAW,
+                    icon = ControlIcon.HEART,
+                    icon2 = ControlIcon.KEY
+                )
             )
             .updatePlacement(
-                preset.placementFor(ControlType.DPAD).copy(icon = ControlIcon.BULLET)
+                preset.placementFor(ControlType.DPAD).copy(
+                    icon = ControlIcon.BULLET,
+                    icon2 = ControlIcon.AXE,
+                    dpadDownIcon = null,
+                    dpadDownIcon2 = ControlIcon.TROPHY
+                )
             )
         val normalized = ProfileBackupCodec.normalizePreset(withStrayIcons)
         assertEquals(null, normalized.placementFor(ControlType.BUTTON_B).dpadUpIcon)
+        assertEquals(ControlIcon.HEART, normalized.placementFor(ControlType.BUTTON_B).icon)
+        assertEquals(ControlIcon.KEY, normalized.placementFor(ControlType.BUTTON_B).icon2)
         assertEquals(null, normalized.placementFor(ControlType.DPAD).icon)
+        assertEquals(null, normalized.placementFor(ControlType.DPAD).icon2)
         assertEquals(ControlIcon.ARROW_UP, normalized.placementFor(ControlType.DPAD).dpadUpIcon)
+        assertEquals(ControlIcon.TROPHY, normalized.placementFor(ControlType.DPAD).dpadDownIcon)
+        assertEquals(null, normalized.placementFor(ControlType.DPAD).dpadDownIcon2)
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.example.model
 
+const val MAX_CONTROL_ICONS = 2
+
 enum class ControlIcon(val displayName: String) {
     AMMO_CLIP("Ammo Clip"),
     ARROW_DOWN("Arrow Down"),
@@ -8,21 +10,78 @@ enum class ControlIcon(val displayName: String) {
     ARROW_UP("Arrow Up"),
     AXE("Axe"),
     BACKPACK("Backpack"),
+    BINOCULARS("Binoculars"),
+    BOMB("Bomb"),
+    BOOT("Boot"),
     BOW("Bow"),
     BULLET("Bullet"),
+    CAMPFIRE("Campfire"),
     CAR("Car"),
+    CHEST("Chest"),
+    COIN("Coin"),
     CROSSHAIRS("Crosshairs"),
+    CROUCH("Crouch"),
+    CROWN("Crown"),
+    DIAMOND("Diamond"),
+    DOOR("Door"),
+    EYE("Eye"),
     FIST("Fist"),
+    FLAG("Flag"),
+    FLASHLIGHT("Flashlight"),
+    GAMEPAD("Gamepad"),
     GRENADE("Grenade"),
+    HAMMER("Hammer"),
+    HEALTH_KIT("Health Kit"),
+    HEART("Heart"),
+    HELMET("Helmet"),
+    HOME("Home"),
     HORSE("Horse"),
+    JUMP("Jump"),
+    KEY("Key"),
     KNIFE("Knife"),
+    LADDER("Ladder"),
+    LOCK("Lock"),
+    MAP("Map"),
     MOLOTOV("Molotov"),
     PAW("Paw"),
+    PHONE("Phone"),
+    PHOTO("Photo"),
+    PISTOL("Pistol"),
+    POTION("Potion"),
+    QUEST_MARKER("Quest Marker"),
+    ROCKET("Rocket"),
+    SAVE("Save"),
+    SHIELD("Shield"),
+    SKULL("Skull"),
+    STAR("Star"),
+    STOPWATCH("Stopwatch"),
     SWORD("Sword"),
-    TOUCH_INTERACT("Touch / Interact");
+    TOUCH_INTERACT("Touch / Interact"),
+    TROPHY("Trophy"),
+    WRENCH("Wrench");
 
     companion object {
         fun alphabeticalOptions(): List<ControlIcon> =
             entries.sortedBy { it.displayName.lowercase() }
     }
+}
+
+/**
+ * Returns the icons to show for a control, in the order they were selected.
+ */
+fun controlIconPair(first: ControlIcon?, second: ControlIcon?): List<ControlIcon> =
+    listOfNotNull(first, second).take(MAX_CONTROL_ICONS)
+
+/**
+ * Toggles [tapped] in the ordered selection.
+ * Tapping a selected icon removes it. A new icon is added at the end.
+ * When two icons are already selected, the oldest one is replaced.
+ */
+fun toggleControlIconSelection(
+    current: List<ControlIcon>,
+    tapped: ControlIcon
+): List<ControlIcon> {
+    val distinct = current.distinct().take(MAX_CONTROL_ICONS)
+    if (tapped in distinct) return distinct - tapped
+    return (distinct + tapped).takeLast(MAX_CONTROL_ICONS)
 }

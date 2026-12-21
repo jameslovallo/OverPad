@@ -333,10 +333,15 @@ class OverPadOverlayService : Service() {
                     .append(',').append(it.resolvedShape().name).append(',').append(it.toggleable)
                     .append(',').append(it.adsButton?.name ?: "")
                     .append(',').append(it.icon?.name ?: "")
+                    .append(',').append(it.icon2?.name ?: "")
                     .append(',').append(it.dpadUpIcon?.name ?: "")
+                    .append(',').append(it.dpadUpIcon2?.name ?: "")
                     .append(',').append(it.dpadDownIcon?.name ?: "")
+                    .append(',').append(it.dpadDownIcon2?.name ?: "")
                     .append(',').append(it.dpadLeftIcon?.name ?: "")
+                    .append(',').append(it.dpadLeftIcon2?.name ?: "")
                     .append(',').append(it.dpadRightIcon?.name ?: "")
+                    .append(',').append(it.dpadRightIcon2?.name ?: "")
                     .append(';')
             }
         }
