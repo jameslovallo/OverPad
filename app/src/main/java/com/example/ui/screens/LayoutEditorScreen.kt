@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -196,7 +197,8 @@ fun LayoutEditorScreen(
                 title = {
                     Text(
                         text = preset.name,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -390,10 +392,13 @@ private fun EditorPagedContent(
     onUpdatePreset: (ControllerPreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier) {
+    Column(modifier = modifier) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize()
+            userScrollEnabled = false,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
         ) { page ->
             val section = EditorSection.entries[page]
             Box(
@@ -401,7 +406,7 @@ private fun EditorPagedContent(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = 96.dp),
+                    .padding(top = 4.dp, bottom = 24.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 Box(
@@ -427,8 +432,7 @@ private fun EditorPagedContent(
         EditorBottomNav(
             selected = activeSection,
             currentPage = pagerState.currentPage,
-            onSelect = onSelectSection,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            onSelect = onSelectSection
         )
     }
 }

@@ -122,91 +122,6 @@ internal fun sectionForControl(control: ControlType): EditorSection =
     }
 
 @Composable
-internal fun EditorNavCapsule(
-    selected: EditorSection,
-    currentPage: Int,
-    onSelect: (EditorSection) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            EditorSection.entries.forEach { section ->
-                val isSelected = section == selected
-                val showText = section.ordinal == currentPage
-                val containerColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "nav_bg_${section.name}"
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "nav_fg_${section.name}"
-                )
-
-                Surface(
-                    onClick = { onSelect(section) },
-                    shape = RoundedCornerShape(50),
-                    color = containerColor,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("editor_section_${section.name.lowercase()}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = if (showText) 16.dp else 14.dp,
-                            vertical = 10.dp
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = section.icon,
-                            contentDescription = section.label,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        AnimatedVisibility(
-                            visible = showText,
-                            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                                expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)),
-                            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                                shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium))
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = section.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun EditorBottomNav(
     selected: EditorSection,
     currentPage: Int,
@@ -217,18 +132,77 @@ internal fun EditorBottomNav(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            verticalAlignment = Alignment.Bottom
         ) {
-            EditorNavCapsule(
-                selected = selected,
-                currentPage = currentPage,
-                onSelect = onSelect
-            )
+            EditorSection.entries.forEach { section ->
+                val isSelected = section == selected
+                val showLabel = section.ordinal == currentPage
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "tab_fg_${section.name}"
+                )
+
+                Surface(
+                    onClick = { onSelect(section) },
+                    color = Color.Transparent,
+                    contentColor = contentColor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 64.dp)
+                        .testTag("editor_section_${section.name.lowercase()}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = section.icon,
+                            contentDescription = section.label,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Box(
+                            modifier = Modifier.height(18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AnimatedVisibility(
+                                visible = showLabel,
+                                enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)),
+                                exit = fadeOut(spring(stiffness = Spring.StiffnessMedium))
+                            ) {
+                                Text(
+                                    text = section.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -241,39 +215,32 @@ internal fun ControlInspectorPanel(
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = selectedControl.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+            Text(
+                text = selectedControl.displayName,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (selectedControl.canHide) {
+                Spacer(Modifier.width(10.dp))
+                Switch(
+                    checked = selectedPlacement.visible,
+                    onCheckedChange = { visible ->
+                        onUpdatePreset(
+                            preset.updatePlacement(selectedPlacement.copy(visible = visible))
+                        )
+                    },
+                    modifier = Modifier.testTag("control_visibility_toggle")
                 )
-                if (selectedControl.canHide) {
-                    Spacer(Modifier.width(10.dp))
-                    Switch(
-                        checked = selectedPlacement.visible,
-                        onCheckedChange = { visible ->
-                            onUpdatePreset(
-                                preset.updatePlacement(selectedPlacement.copy(visible = visible))
-                            )
-                        },
-                        modifier = Modifier.testTag("control_visibility_toggle")
-                    )
-                }
             }
         }
 
@@ -1264,8 +1231,8 @@ fun ShapeGlyphPreview(
 fun ExpressiveSectionGroupHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = 6.dp)
     )
 }
