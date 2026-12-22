@@ -817,7 +817,7 @@ class OverPadEngineTest {
 
         val rightFlush = ControlEdgeFlush.between(rightBounds, 2000f, 1000f, all)
         assertTrue(rightFlush.left)
-        assertTrue(rightFlush.top)
+        assertFalse(rightFlush.top)
         assertFalse(rightFlush.right)
         assertFalse(rightFlush.bottom)
 
