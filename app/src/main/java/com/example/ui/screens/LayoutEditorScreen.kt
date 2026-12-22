@@ -735,10 +735,7 @@ private fun EditorCanvasStage(
                                                     canvasWidthPx = latestWidthPx,
                                                     canvasHeightPx = latestHeightPx,
                                                     densityPx = density.density,
-                                                    effectiveScaleMultiplier = latestCanvasScale,
-                                                    neighbors = latestPreset.controls.filter {
-                                                        it.visible && it.type != hit.type
-                                                    }
+                                                    effectiveScaleMultiplier = latestCanvasScale
                                                 )
                                             } else {
                                                 mapOf(
