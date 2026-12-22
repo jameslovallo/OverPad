@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [PresetEntity::class, AppBindingEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(OverPadTypeConverters::class)
@@ -93,6 +93,14 @@ abstract class OverPadDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE presets ADD COLUMN leftTouchSplit REAL NOT NULL DEFAULT 0.5"
+                )
+            }
+        }
+
         fun getInstance(context: Context): OverPadDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -100,7 +108,7 @@ abstract class OverPadDatabase : RoomDatabase() {
                     OverPadDatabase::class.java,
                     "operpad.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

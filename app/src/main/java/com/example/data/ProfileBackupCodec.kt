@@ -104,6 +104,7 @@ object ProfileBackupCodec {
             name = preset.name.trim().ifBlank { "Imported Profile" },
             opacity = preset.opacity.coerceIn(GridSnapper.MIN_OPACITY, GridSnapper.MAX_OPACITY),
             gridRows = preset.gridRows.coerceIn(GridSnapper.MIN_GRID_ROWS, GridSnapper.MAX_GRID_ROWS),
+            leftTouchSplit = GridSnapper.snapTouchSplit(preset.leftTouchSplit),
             fpsLookSensitivity = preset.fpsLookSensitivity.coerceIn(
                 TouchMouseLookFilter.MIN_SENSITIVITY,
                 TouchMouseLookFilter.MAX_SENSITIVITY

@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,6 +70,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.model.ControlType
+import com.example.model.GridSnapper
 import com.example.overlay.OverPadOverlayService
 import com.example.overlay.OverlayGridEditorScreen
 import com.example.overlay.OverlaySettingsHud
@@ -351,7 +354,13 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
                             )
                         }
 
-                        composable(ROUTE_EDITOR) {
+                        composable(
+                            route = ROUTE_EDITOR,
+                            enterTransition = { slideInHorizontally(initialOffsetX = { it }) },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) }
+                        ) {
                             LayoutEditorScreen(
                                 presets = presets,
                                 editingPresetId = editingPresetId,
@@ -444,13 +453,14 @@ private fun SplitViewOverlaySurface(
                 val canvasScale = minOf(maxWidth / 760.dp, maxHeight / 420.dp).coerceIn(0.65f, 1.0f)
 
                 if (!overlayState.isOverlaySettingsOpen && !overlayState.isOverlayEditMode) {
+                    val touchSplit = GridSnapper.snapTouchSplit(overlayState.activePreset.leftTouchSplit)
                     LeftMoveZoneSurface(
                         preset = overlayState.activePreset,
                         engine = viewModel.xInputEngine,
                         showGuideOverlay = false,
                         hapticsEnabled = userSettings.hapticFeedbackEnabled,
                         modifier = Modifier
-                            .fillMaxWidth(0.5f)
+                            .fillMaxWidth(touchSplit)
                             .fillMaxHeight()
                             .align(Alignment.CenterStart)
                     )
@@ -461,7 +471,7 @@ private fun SplitViewOverlaySurface(
                         showGuideOverlay = false,
                         antiDeadzone = userSettings.fpsAntiDeadzone,
                         modifier = Modifier
-                            .fillMaxWidth(0.5f)
+                            .fillMaxWidth(1f - touchSplit)
                             .fillMaxHeight()
                             .align(Alignment.CenterEnd)
                     )

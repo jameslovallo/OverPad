@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwipeLeft
 import androidx.compose.material.icons.filled.SwipeRight
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -72,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,6 +86,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -840,6 +844,9 @@ internal fun CanvasSettingsPanel(
     previewCols: Int,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val splitPercent = (GridSnapper.snapTouchSplit(preset.leftTouchSplit) * 100f).roundToInt()
+    var lastHapticSplitPercent by remember(preset.id) { mutableIntStateOf(splitPercent) }
     ExpressiveGroupedStack {
         item(isFirst = true, isLast = false) {
             ExpressiveSliderItem(
@@ -864,7 +871,7 @@ internal fun CanvasSettingsPanel(
             )
         }
 
-        item(isFirst = false, isLast = true) {
+        item(isFirst = false, isLast = false) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -945,6 +952,30 @@ internal fun CanvasSettingsPanel(
                     }
                 }
             }
+        }
+
+        item(isFirst = false, isLast = true) {
+            ExpressiveSliderItem(
+                icon = Icons.Default.SwapHoriz,
+                title = "Left/Right split",
+                subtitle = "Left $splitPercent% · Right ${100 - splitPercent}%",
+                valueText = "$splitPercent%",
+                value = GridSnapper.snapTouchSplit(preset.leftTouchSplit),
+                valueRange = GridSnapper.MIN_TOUCH_SPLIT..GridSnapper.MAX_TOUCH_SPLIT,
+                steps = GridSnapper.TOUCH_SPLIT_STEPS,
+                onValueChange = { raw ->
+                    val snapped = GridSnapper.snapTouchSplit(raw)
+                    val percent = (snapped * 100f).roundToInt()
+                    if (percent != lastHapticSplitPercent) {
+                        lastHapticSplitPercent = percent
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    if (snapped != preset.leftTouchSplit) {
+                        onUpdatePreset(preset.copy(leftTouchSplit = snapped))
+                    }
+                },
+                sliderTag = "left_right_split_slider"
+            )
         }
     }
 }

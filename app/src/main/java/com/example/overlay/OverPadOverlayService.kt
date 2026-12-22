@@ -323,6 +323,7 @@ class OverPadOverlayService : Service() {
             append(preset.opacity).append('|')
             append(preset.gridRows).append('|')
             append(preset.snapToGrid).append('|')
+            append(preset.leftTouchSplit).append('|')
             append(preset.leftMoveZoneEnabled).append('|')
             append(preset.fpsRightZoneEnabled).append('|')
             append(preset.triggerDragAimEnabled).append('|')
@@ -389,9 +390,10 @@ class OverPadOverlayService : Service() {
     }
 
     private fun attachLeftMoveZoneWindow(preset: ControllerPreset, screenW: Int, screenH: Int) {
-        val halfW = screenW / 2
+        val split = preset.leftTouchSplit.coerceIn(0.1f, 0.9f)
+        val leftW = (screenW * split).roundToInt().coerceIn(1, screenW.coerceAtLeast(1))
         val params = createOverlayLayoutParams(
-            width = halfW,
+            width = leftW,
             height = screenH,
             x = 0,
             y = 0
@@ -437,11 +439,13 @@ class OverPadOverlayService : Service() {
     }
 
     private fun attachFpsLookZoneWindow(preset: ControllerPreset, screenW: Int, screenH: Int) {
-        val halfW = screenW / 2
+        val split = preset.leftTouchSplit.coerceIn(0.1f, 0.9f)
+        val leftW = (screenW * split).roundToInt().coerceIn(0, (screenW - 1).coerceAtLeast(0))
+        val rightW = (screenW - leftW).coerceAtLeast(1)
         val params = createOverlayLayoutParams(
-            width = halfW,
+            width = rightW,
             height = screenH,
-            x = halfW,
+            x = leftW,
             y = 0
         )
         var lastExclusionRect: Rect? = null

@@ -25,6 +25,7 @@ data class PresetEntity(
     val opacity: Float,
     val gridRows: Int,
     val snapToGrid: Boolean,
+    val leftTouchSplit: Float = 0.5f,
     val leftMoveZoneEnabled: Boolean = false,
     val fpsRightZoneEnabled: Boolean,
     val fpsLookSensitivity: Float,
@@ -76,6 +77,7 @@ fun PresetEntity.toDomain(): ControllerPreset {
             com.example.model.GridSnapper.MAX_GRID_ROWS
         ),
         snapToGrid = snapToGrid,
+        leftTouchSplit = com.example.model.GridSnapper.snapTouchSplit(leftTouchSplit),
         leftMoveZoneEnabled = leftMoveZoneEnabled,
         fpsRightZoneEnabled = fpsRightZoneEnabled,
         fpsLookSensitivity = fpsLookSensitivity.coerceIn(
@@ -103,6 +105,7 @@ fun ControllerPreset.toEntity(): PresetEntity = PresetEntity(
         com.example.model.GridSnapper.MAX_GRID_ROWS
     ),
     snapToGrid = snapToGrid,
+    leftTouchSplit = com.example.model.GridSnapper.snapTouchSplit(leftTouchSplit),
     leftMoveZoneEnabled = leftMoveZoneEnabled,
     fpsRightZoneEnabled = fpsRightZoneEnabled,
     fpsLookSensitivity = fpsLookSensitivity.coerceIn(

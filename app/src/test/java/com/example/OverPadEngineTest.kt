@@ -41,6 +41,7 @@ class OverPadEngineTest {
         assertTrue(fps.triggerDragAimEnabled)
         assertEquals(4.0f, fps.fpsLookSensitivity, 0.001f)
         assertEquals(0.5f, fps.opacity, 0.001f)
+        assertEquals(0.5f, fps.leftTouchSplit, 0.001f)
         assertEquals(40, fps.gridRows)
         assertFalse(fps.placementFor(ControlType.LEFT_STICK).visible)
         assertFalse(fps.placementFor(ControlType.RIGHT_STICK).visible)
@@ -854,6 +855,12 @@ class OverPadEngineTest {
         assertEquals(0.14f, com.example.xinput.TouchMouseLookFilter.snapAntiDeadzone(0.149f), 0.0001f)
         assertEquals(0.00f, com.example.xinput.TouchMouseLookFilter.snapAntiDeadzone(-0.10f), 0.0001f)
         assertEquals(0.28f, com.example.xinput.TouchMouseLookFilter.snapAntiDeadzone(0.50f), 0.0001f)
+
+        assertEquals(0.50f, GridSnapper.snapTouchSplit(0.50f), 0.0001f)
+        assertEquals(0.55f, GridSnapper.snapTouchSplit(0.53f), 0.0001f)
+        assertEquals(0.45f, GridSnapper.snapTouchSplit(0.47f), 0.0001f)
+        assertEquals(0.10f, GridSnapper.snapTouchSplit(0.01f), 0.0001f)
+        assertEquals(0.90f, GridSnapper.snapTouchSplit(0.99f), 0.0001f)
     }
 
     @Test

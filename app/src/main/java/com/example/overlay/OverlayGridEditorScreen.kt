@@ -229,18 +229,28 @@ fun OverlayGridEditorScreen(
                     }
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val splitX = GridSnapper.snapTouchSplit(preset.leftTouchSplit)
+                    val splitPx = size.width * splitX
                     if (preset.leftMoveZoneEnabled) {
                         drawRect(
                             color = leftZoneColor.copy(alpha = 0.055f),
                             topLeft = Offset.Zero,
-                            size = Size(size.width / 2f, size.height)
+                            size = Size(splitPx, size.height)
                         )
                     }
                     if (preset.fpsRightZoneEnabled) {
                         drawRect(
                             color = rightZoneColor.copy(alpha = 0.055f),
-                            topLeft = Offset(size.width / 2f, 0f),
-                            size = Size(size.width / 2f, size.height)
+                            topLeft = Offset(splitPx, 0f),
+                            size = Size(size.width - splitPx, size.height)
+                        )
+                    }
+                    if (preset.leftMoveZoneEnabled || preset.fpsRightZoneEnabled) {
+                        drawLine(
+                            color = gridColor.copy(alpha = 0.35f),
+                            start = Offset(splitPx, 0f),
+                            end = Offset(splitPx, size.height),
+                            strokeWidth = 1.dp.toPx()
                         )
                     }
                     val cols = GridSnapper.computeGridColumns(preset.gridRows, size.width, size.height)

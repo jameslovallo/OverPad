@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
+import com.example.model.GridSnapper
 import com.example.ui.gamepad.ControlDragHelper
 import com.example.ui.gamepad.FpsRightLookZoneSurface
 import com.example.ui.gamepad.GamepadControlNode
@@ -251,13 +252,14 @@ fun SandboxScreen(
                             }
                         }
 
+                        val touchSplit = GridSnapper.snapTouchSplit(activePreset.leftTouchSplit)
                         LeftMoveZoneSurface(
                             preset = activePreset,
                             engine = xInputEngine,
                             showGuideOverlay = true,
                             hapticsEnabled = hapticsEnabled,
                             modifier = Modifier
-                                .fillMaxWidth(0.5f)
+                                .fillMaxWidth(touchSplit)
                                 .fillMaxHeight()
                                 .align(Alignment.CenterStart)
                         )
@@ -268,7 +270,7 @@ fun SandboxScreen(
                             showGuideOverlay = true,
                             antiDeadzone = antiDeadzone,
                             modifier = Modifier
-                                .fillMaxWidth(0.5f)
+                                .fillMaxWidth(1f - touchSplit)
                                 .fillMaxHeight()
                                 .align(Alignment.CenterEnd)
                         )

@@ -53,6 +53,7 @@ data class ControllerPreset(
     val opacity: Float = 0.78f,
     val gridRows: Int = GridSnapper.DEFAULT_GRID_ROWS,
     val snapToGrid: Boolean = true,
+    val leftTouchSplit: Float = GridSnapper.DEFAULT_TOUCH_SPLIT,
     val leftMoveZoneEnabled: Boolean = false,
     val fpsRightZoneEnabled: Boolean = false,
     val fpsLookSensitivity: Float = TouchMouseLookFilter.DEFAULT_SENSITIVITY,
@@ -99,6 +100,11 @@ object GridSnapper {
     const val MAX_OPACITY = 1.0f
     const val OPACITY_STEP = 0.05f
     const val OPACITY_STEPS = 16
+    const val DEFAULT_TOUCH_SPLIT = 0.50f
+    const val MIN_TOUCH_SPLIT = 0.10f
+    const val MAX_TOUCH_SPLIT = 0.90f
+    const val TOUCH_SPLIT_STEP = 0.05f
+    const val TOUCH_SPLIT_STEPS = 15
 
     fun computeGridColumns(rows: Int, widthPx: Float, heightPx: Float): Int {
         val safeRows = rows.coerceIn(MIN_GRID_ROWS, MAX_GRID_ROWS)
@@ -161,5 +167,10 @@ object GridSnapper {
     fun snapOpacity(rawOpacity: Float): Float {
         val stepped = (rawOpacity / OPACITY_STEP).roundToInt() * OPACITY_STEP
         return stepped.coerceIn(MIN_OPACITY, MAX_OPACITY)
+    }
+
+    fun snapTouchSplit(rawSplit: Float): Float {
+        val stepped = (rawSplit / TOUCH_SPLIT_STEP).roundToInt() * TOUCH_SPLIT_STEP
+        return stepped.coerceIn(MIN_TOUCH_SPLIT, MAX_TOUCH_SPLIT)
     }
 }
