@@ -8,11 +8,14 @@ import com.example.model.ControlPlacement
 import com.example.model.GridSnapper
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 
 /**
  * Grid drawing shared by both layout editors: an always-visible vertical center line, and a
- * local reveal grid around the dragged control with a radial glow near the pointer.
+ * screen-wide reveal grid with a radial glow near the pointer. Horizontal lines come from the
+ * one continuous bottom-anchored vertical grid, and vertical lines follow the anchor grid of
+ * each horizontal third (left, center, right) so the grid covers the whole screen.
  */
 object EditorGrid {
     const val REVEAL_SIZE_FACTOR = 1.6f
@@ -20,7 +23,7 @@ object EditorGrid {
     const val CENTER_LINE_ALPHA = 0.36f
     const val GRID_GLOW_ALPHA = 0.62f
     const val GRID_MID_GLOW_FACTOR = 0.45f
-    const val GRID_EDGE_ALPHA = 0f
+    const val GRID_EDGE_ALPHA = 0.14f
 }
 
 fun DrawScope.drawEditorCenterLine(
@@ -53,18 +56,8 @@ fun DrawScope.drawDragGrid(
     )
     if (bounds.width <= 0 || bounds.height <= 0) return
 
-    val centerX = bounds.centerX
-    val centerY = bounds.centerY
-    val baseReveal = max(bounds.width, bounds.height) * EditorGrid.REVEAL_SIZE_FACTOR
-    val revealRadius = max(baseReveal, stepPx * EditorGrid.MIN_REVEAL_STEPS)
-        .coerceAtMost(max(size.width, size.height))
-    val areaLeft = (centerX - revealRadius).coerceIn(0f, size.width)
-    val areaRight = (centerX + revealRadius).coerceIn(0f, size.width)
-    val areaTop = (centerY - revealRadius).coerceIn(0f, size.height)
-    val areaBottom = (centerY + revealRadius).coerceIn(0f, size.height)
-    if (areaRight <= areaLeft || areaBottom <= areaTop) return
-
-    val glowCenter = cursor ?: Offset(centerX, centerY)
+    val glowCenter = cursor ?: Offset(bounds.centerX, bounds.centerY)
+    val glowRadius = max(hypot(size.width, size.height), stepPx * EditorGrid.MIN_REVEAL_STEPS)
     val brush = Brush.radialGradient(
         colorStops = arrayOf(
             0f to gridColor.copy(alpha = EditorGrid.GRID_GLOW_ALPHA),
@@ -74,48 +67,60 @@ fun DrawScope.drawDragGrid(
             1f to gridColor.copy(alpha = EditorGrid.GRID_EDGE_ALPHA)
         ),
         center = glowCenter,
-        radius = revealRadius
+        radius = glowRadius
     )
 
-    val xOrigin = when {
-        dragged.anchorCenterX -> size.width / 2f
-        dragged.anchorRight -> size.width
-        else -> 0f
-    }
-    val xSign = if (!dragged.anchorCenterX && dragged.anchorRight) -1f else 1f
-    val xK1 = (areaLeft - xOrigin) / (xSign * stepPx)
-    val xK2 = (areaRight - xOrigin) / (xSign * stepPx)
-    val xStartK = floor(minOf(xK1, xK2)).toInt() - 1
-    val xEndK = ceil(maxOf(xK1, xK2)).toInt() + 1
-    for (k in xStartK..xEndK) {
-        val x = xOrigin + xSign * k * stepPx
-        if (x < areaLeft - 0.5f || x > areaRight + 0.5f) continue
+    // Vertical grid lines for each horizontal third's anchor grid.
+    val firstThird = size.width / 3f
+    val secondThird = size.width * 2f / 3f
+
+    // Left third: lines at k * step from the left edge.
+    var x = 0f
+    while (x <= firstThird + 0.5f) {
         drawLine(
             brush = brush,
-            start = Offset(x, areaTop),
-            end = Offset(x, areaBottom),
+            start = Offset(x, 0f),
+            end = Offset(x, size.height),
+            strokeWidth = strokeWidthPx
+        )
+        x += stepPx
+    }
+
+    // Middle third: lines at screen center + k * step.
+    val centerStartK = ceil((firstThird - size.width / 2f) / stepPx).toInt()
+    val centerEndK = floor((secondThird - size.width / 2f) / stepPx).toInt()
+    for (k in centerStartK..centerEndK) {
+        val lineX = size.width / 2f + k * stepPx
+        if (lineX < firstThird - 0.5f || lineX > secondThird + 0.5f) continue
+        drawLine(
+            brush = brush,
+            start = Offset(lineX, 0f),
+            end = Offset(lineX, size.height),
             strokeWidth = strokeWidthPx
         )
     }
 
-    val yOrigin = when {
-        dragged.anchorCenterY -> size.height / 2f
-        dragged.anchorTop -> 0f
-        else -> size.height
-    }
-    val ySign = if (!dragged.anchorCenterY && !dragged.anchorTop) -1f else 1f
-    val yK1 = (areaTop - yOrigin) / (ySign * stepPx)
-    val yK2 = (areaBottom - yOrigin) / (ySign * stepPx)
-    val yStartK = floor(minOf(yK1, yK2)).toInt() - 1
-    val yEndK = ceil(maxOf(yK1, yK2)).toInt() + 1
-    for (k in yStartK..yEndK) {
-        val y = yOrigin + ySign * k * stepPx
-        if (y < areaTop - 0.5f || y > areaBottom + 0.5f) continue
+    // Right third: lines at screen width - k * step.
+    x = size.width
+    while (x >= secondThird - 0.5f) {
         drawLine(
             brush = brush,
-            start = Offset(areaLeft, y),
-            end = Offset(areaRight, y),
+            start = Offset(x, 0f),
+            end = Offset(x, size.height),
             strokeWidth = strokeWidthPx
         )
+        x -= stepPx
+    }
+
+    // Horizontal lines: one continuous grid anchored at the bottom edge, covering the screen.
+    var y = size.height
+    while (y >= -0.5f) {
+        drawLine(
+            brush = brush,
+            start = Offset(0f, y),
+            end = Offset(size.width, y),
+            strokeWidth = strokeWidthPx
+        )
+        y -= stepPx
     }
 }

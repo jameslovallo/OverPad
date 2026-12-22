@@ -307,7 +307,11 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
                                     viewModel.createAndSelectPreset(basePreset, name)
                                 },
                                 onEditCurrentPreset = { preset ->
-                                    viewModel.selectPresetForEditing(preset.id)
+                                    if (presets.any { it.id == preset.id }) {
+                                        viewModel.selectPresetForEditing(preset.id)
+                                    } else {
+                                        viewModel.createAndSelectPreset(preset, "New Preset")
+                                    }
                                     showEditorOverlay = true
                                 },
                                 onImportProfiles = { uri -> viewModel.importProfilesFromUri(context, uri) }
@@ -391,7 +395,6 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
                     onSelectControl = viewModel::selectControl,
                     onUpdatePreset = viewModel::updatePreset,
                     onDuplicatePreset = viewModel::duplicatePreset,
-                    onResetBuiltInPreset = viewModel::resetBuiltInPreset,
                     onDeleteCustomPreset = viewModel::deleteCustomPreset,
                     onExportPreset = { presetId, uri ->
                         viewModel.exportSinglePresetToUri(context, presetId, uri)

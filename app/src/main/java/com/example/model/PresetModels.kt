@@ -123,16 +123,11 @@ data class ControlEdgeFlush(
 @JsonClass(generateAdapter = true)
 data class ControlPlacement(
     val type: ControlType,
-    // Legacy center-fraction coordinates kept only to decode old profiles. Converted on load.
-    val xFraction: Float? = null,
-    val yFraction: Float? = null,
     val anchorRight: Boolean = false,
-    val anchorTop: Boolean = false,
     val anchorCenterX: Boolean = false,
-    val anchorCenterY: Boolean = false,
-    // Grid-step offset from the active horizontal anchor (left, right, or center).
+    // Grid-step offset from the active horizontal anchor (left, right, or center third).
     val xSteps: Int = 0,
-    // Grid-step offset from the active vertical anchor (bottom, top, or center).
+    // Grid-step offset from the bottom edge on the one continuous vertical grid.
     val bottomSteps: Int = 0,
     val scale: Float = GridSnapper.DEFAULT_SCALE,
     val visible: Boolean = true,
@@ -171,9 +166,11 @@ data class ControlPlacement(
     fun effectiveWidthDp(): Float = widthSteps() * GridSnapper.GRID_STEP_DP
 
     /**
-     * Screen-space bounds for this placement. Offsets are anchored to the closest horizontal
-     * edge, to the bottom or top edge, or to the screen center and quantized to whole grid steps.
-     * Center offsets are signed: positive moves right and down from the center.
+     * Screen-space bounds for this placement. Horizontal offsets are anchored to the left edge,
+     * right edge, or screen center according to the horizontal third the control occupies.
+     * Vertical offsets use one continuous bottom-anchored grid so every row on the screen lines
+     * up across the vertical center without a seam. Center offsets are signed: positive moves
+     * right from the center.
      */
     fun resolveBoundsPx(
         canvasWidthPx: Float,
@@ -196,7 +193,6 @@ data class ControlPlacement(
         val maxXSteps = floor(maxLeft / stepPx + 1e-4f).toInt().coerceAtLeast(0)
         val maxVerticalSteps = floor(maxTop / stepPx + 1e-4f).toInt().coerceAtLeast(0)
         val maxCenterXSteps = floor(maxLeft / (2f * stepPx) + 1e-4f).toInt().coerceAtLeast(0)
-        val maxCenterYSteps = floor(maxTop / (2f * stepPx) + 1e-4f).toInt().coerceAtLeast(0)
 
         val leftGrid: Float
         val rightGrid: Float
@@ -217,23 +213,12 @@ data class ControlPlacement(
             rightGrid = leftEdge + widthSteps * stepPx
         }
 
-        val topGrid: Float
-        val bottomGrid: Float
-        if (anchorCenterY) {
-            val centerSteps = bottomSteps.coerceIn(-maxCenterYSteps, maxCenterYSteps)
-            val centerY = canvasHeightPx / 2f + centerSteps * stepPx
-            topGrid = centerY - heightSteps * stepPx / 2f
-            bottomGrid = centerY + heightSteps * stepPx / 2f
-        } else if (anchorTop) {
-            val safeTop = bottomSteps.coerceIn(0, maxVerticalSteps)
-            topGrid = safeTop * stepPx
-            bottomGrid = topGrid + heightSteps * stepPx
-        } else {
-            val safeBottom = bottomSteps.coerceIn(0, maxVerticalSteps)
-            val bottomEdge = canvasHeightPx - safeBottom * stepPx
-            bottomGrid = bottomEdge
-            topGrid = bottomEdge - heightSteps * stepPx
-        }
+        // One vertical grid runs from the bottom edge across the whole screen. The top edge
+        // may have a remainder smaller than one step, but there is no separate center grid.
+        val safeBottom = bottomSteps.coerceIn(0, maxVerticalSteps)
+        val bottomEdge = canvasHeightPx - safeBottom * stepPx
+        val topGrid = bottomEdge - heightSteps * stepPx
+        val bottomGrid = bottomEdge
 
         val left = leftGrid.roundToInt().coerceIn(0, maxLeft.roundToInt())
         val right = rightGrid.roundToInt().coerceIn(left, canvasWidthPx.roundToInt())
@@ -316,20 +301,27 @@ object GridSnapper {
     const val OPACITY_STEP = 0.05f
     const val OPACITY_STEPS = 16
 
-    /** Within this many grid steps of the center line, the grid switches to center offsets. */
-    const val CENTER_ANCHOR_RADIUS_STEPS = 2f
-    /** Within this many grid steps of the center line, the control snaps to the exact center. */
-    const val CENTER_SNAP_RADIUS_STEPS = 1.5f
+    enum class HorizontalAnchor { LEFT, CENTER, RIGHT }
+
+    /**
+     * Picks the horizontal anchor from the horizontal third occupied by the control center:
+     * left third -> left edge, middle third -> screen center, right third -> right edge.
+     */
+    fun horizontalAnchorForCenterX(centerX: Float, canvasWidthPx: Float): HorizontalAnchor {
+        if (canvasWidthPx <= 0f) return HorizontalAnchor.LEFT
+        val third = canvasWidthPx / 3f
+        return when {
+            centerX < third -> HorizontalAnchor.LEFT
+            centerX < third * 2f -> HorizontalAnchor.CENTER
+            else -> HorizontalAnchor.RIGHT
+        }
+    }
 
     const val DEFAULT_TOUCH_SPLIT = 0.50f
     const val MIN_TOUCH_SPLIT = 0.10f
     const val MAX_TOUCH_SPLIT = 0.90f
     const val TOUCH_SPLIT_STEP = 0.05f
     const val TOUCH_SPLIT_STEPS = 15
-
-    // Reference viewport used only when converting old center-fraction profiles.
-    const val LEGACY_REFERENCE_WIDTH_DP = 800f
-    const val LEGACY_REFERENCE_HEIGHT_DP = 360f
 
     fun controlSizeSteps(rawScale: Float): Int {
         val steps = (rawScale / SCALE_STEP).roundToInt()
@@ -357,54 +349,24 @@ object GridSnapper {
         return stepped.coerceIn(MIN_TOUCH_SPLIT, MAX_TOUCH_SPLIT)
     }
 
-    /**
-     * Converts a placement decoded from an old center-fraction profile into edge-anchored
-     * grid steps. New placements already carry grid steps and pass through unchanged.
-     */
+    /** Snaps the control scale and keeps step offsets valid for the current grid. */
     fun normalizePlacement(placement: ControlPlacement): ControlPlacement {
-        val snappedScale = snapScale(placement.scale)
-        val sized = placement.copy(scale = snappedScale)
-        val legacyX = placement.xFraction
-        val legacyY = placement.yFraction
-        if (legacyX == null || legacyY == null) {
-            val centerX = placement.anchorCenterX
-            val centerY = placement.anchorCenterY
-            return sized.copy(
-                xFraction = null,
-                yFraction = null,
-                anchorRight = if (centerX) false else placement.anchorRight,
-                anchorTop = if (centerY) false else placement.anchorTop,
-                xSteps = if (centerX) placement.xSteps else placement.xSteps.coerceAtLeast(0),
-                bottomSteps = if (centerY) placement.bottomSteps else placement.bottomSteps.coerceAtLeast(0)
-            )
-        }
-
-        val refW = LEGACY_REFERENCE_WIDTH_DP
-        val refH = LEGACY_REFERENCE_HEIGHT_DP
-        val w = sized.effectiveWidthDp()
-        val h = sized.effectiveHeightDp()
-        val centerX = legacyX * refW
-        val centerY = legacyY * refH
-        val left = centerX - w / 2f
-        val top = centerY - h / 2f
-        val anchorRight = centerX > refW / 2f
-        val maxXSteps = floor((refW - w) / GRID_STEP_DP + 1e-4f).toInt().coerceAtLeast(0)
-        val maxBottomSteps = floor((refH - h) / GRID_STEP_DP + 1e-4f).toInt().coerceAtLeast(0)
-        val rawXSteps = if (anchorRight) {
-            (refW - left - w) / GRID_STEP_DP
-        } else {
-            left / GRID_STEP_DP
-        }
-        val rawBottomSteps = (refH - top - h) / GRID_STEP_DP
+        val sized = placement.copy(scale = snapScale(placement.scale))
+        val centerX = sized.anchorCenterX
         return sized.copy(
-            xFraction = null,
-            yFraction = null,
-            anchorRight = anchorRight,
-            anchorTop = false,
-            anchorCenterX = false,
-            anchorCenterY = false,
-            xSteps = rawXSteps.roundToInt().coerceIn(0, maxXSteps),
-            bottomSteps = rawBottomSteps.roundToInt().coerceIn(0, maxBottomSteps)
+            anchorRight = if (centerX) false else sized.anchorRight,
+            xSteps = if (centerX) sized.xSteps else sized.xSteps.coerceAtLeast(0),
+            bottomSteps = sized.bottomSteps.coerceAtLeast(0)
         )
     }
+
+    /** Blank runtime template used before the user creates or imports a profile. */
+    fun emptyPreset(): ControllerPreset = ControllerPreset(
+        id = "preset_untitled",
+        name = "Untitled",
+        description = "",
+        category = PresetCategory.CUSTOM,
+        isBuiltIn = false,
+        controls = emptyList()
+    )
 }

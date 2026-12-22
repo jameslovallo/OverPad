@@ -12,7 +12,6 @@ import com.example.model.controlIconPair
 import com.example.model.toggleControlIconSelection
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
-import com.example.model.DefaultPresets
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
 import com.example.shizuku.ShizukuConnectionStage
@@ -29,78 +28,36 @@ import org.junit.Test
 
 class OverPadEngineTest {
 
-    @Test
-    fun defaultPresets_includeFpsAndSelectiveVisibility() {
-        assertEquals(
-            listOf(
-                DefaultPresets.ID_FPS_PRO,
-                DefaultPresets.ID_CONSOLE_FULL,
-                DefaultPresets.ID_PLAYSTATION,
-                DefaultPresets.ID_SWITCH
-            ),
-            DefaultPresets.all.map { it.id }
-        )
-
-        val fps = DefaultPresets.fpsPro()
-        assertEquals("FPS", fps.name)
-        assertEquals(ControllerTheme.XBOX, fps.theme)
-        assertEquals("", fps.description)
-        assertTrue(fps.leftMoveZoneEnabled)
-        assertTrue(fps.fpsRightZoneEnabled)
-        assertTrue(fps.triggerDragAimEnabled)
-        assertEquals(4.0f, fps.fpsLookSensitivity, 0.001f)
-        assertEquals(0.5f, fps.opacity, 0.001f)
-        assertEquals(0.5f, fps.leftTouchSplit, 0.001f)
-        assertFalse(fps.placementFor(ControlType.LEFT_STICK).visible)
-        assertFalse(fps.placementFor(ControlType.RIGHT_STICK).visible)
-        assertTrue(fps.placementFor(ControlType.DPAD).visible)
-        assertTrue(fps.placementFor(ControlType.TRIGGER_LT).visible)
-        assertFalse(fps.placementFor(ControlType.TRIGGER_LT).toggleable)
-        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.TRIGGER_LT).resolvedShape())
-        assertTrue(fps.placementFor(ControlType.TRIGGER_RT).visible)
-        assertEquals(GridSnapper.DEFAULT_SCALE, fps.placementFor(ControlType.TRIGGER_RT).scale, 0.001f)
-        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.TRIGGER_RT).resolvedShape())
-        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.BUTTON_A).resolvedShape())
-        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.SETTINGS).resolvedShape())
-        assertTrue(fps.placementFor(ControlType.BUTTON_L3).toggleable)
-
-        val xbox = DefaultPresets.consoleFull()
-        assertEquals("Xbox", xbox.name)
-        assertEquals("", xbox.description)
-        assertEquals(ControllerTheme.XBOX, xbox.theme)
-        assertEquals(4.0f, xbox.fpsLookSensitivity, 0.001f)
-        xbox.controls.forEach { placement ->
-            assertTrue(placement.visible)
-            assertEquals(GridSnapper.DEFAULT_SCALE, placement.scale, 0.0001f)
-        }
-
-        val playstation = DefaultPresets.playstationGeneric()
-        assertEquals("PlayStation", playstation.name)
-        assertEquals(ControllerTheme.PLAYSTATION, playstation.theme)
-        assertEquals(16, playstation.controls.size)
-
-        val switch = DefaultPresets.switchGeneric()
-        assertEquals("Switch", switch.name)
-        assertEquals(ControllerTheme.SWITCH, switch.theme)
-        assertEquals(16, switch.controls.size)
-        listOf(xbox, playstation, switch).forEach { preset ->
-            assertEquals(
-                ControlType.entries.toSet(),
-                preset.controls.map { it.type }.toSet()
+    private fun testControls(): List<ControlPlacement> =
+        ControlType.entries.mapIndexed { index, type ->
+            ControlPlacement(
+                type = type,
+                anchorRight = index % 2 == 1,
+                xSteps = 1 + (index % 4) * 6,
+                bottomSteps = 1 + (index / 4) * 6,
+                visible = true
             )
-            preset.controls.forEach { placement -> assertTrue(placement.visible) }
         }
 
-        DefaultPresets.all.forEach { preset ->
-            preset.controls.forEach { placement ->
-                assertEquals(GridSnapper.DEFAULT_SCALE, placement.scale, 0.0001f)
-                assertEquals(ButtonShape.CIRCLE, placement.resolvedShape())
-                assertEquals(48f, placement.effectiveWidthDp(), 0.01f)
-                assertEquals(48f, placement.effectiveHeightDp(), 0.01f)
-                assertTrue(placement.xSteps >= 0)
-                assertTrue(placement.bottomSteps >= 0)
-            }
-        }
+    private fun testPreset(
+        id: String = "preset_test",
+        name: String = "Test Preset",
+        controls: List<ControlPlacement> = testControls()
+    ): ControllerPreset = ControllerPreset(
+        id = id,
+        name = name,
+        description = "",
+        category = PresetCategory.CUSTOM,
+        isBuiltIn = false,
+        controls = controls
+    )
+
+    @Test
+    fun controllerThemesRemainAvailable() {
+        assertEquals(
+            listOf("Xbox", "PlayStation", "Switch"),
+            ControllerTheme.entries.map { it.label }
+        )
     }
 
     @Test
@@ -371,20 +328,19 @@ class OverPadEngineTest {
         val inboardBounds = inboard.resolveBoundsPx(1000f, 500f, 2f)
         assertEquals(bounds.left, inboardBounds.left + inboardBounds.width)
 
-        // Legacy center-fraction profiles convert to edge-anchored steps.
-        val legacy = ControlPlacement(
+        // Normalization snaps scale and keeps step offsets valid.
+        val unnormalized = ControlPlacement(
             type = ControlType.BUTTON_A,
-            xFraction = 0.9f,
-            yFraction = 0.9f,
+            anchorRight = true,
+            xSteps = 5,
+            bottomSteps = -2,
             scale = 1.23f
         )
-        val migrated = GridSnapper.normalizePlacement(legacy)
-        assertEquals(1.2f, migrated.scale, 0.001f)
-        assertTrue(migrated.anchorRight)
-        assertEquals(null, migrated.xFraction)
-        assertEquals(null, migrated.yFraction)
-        assertTrue(migrated.xSteps >= 0)
-        assertTrue(migrated.bottomSteps >= 0)
+        val normalized = GridSnapper.normalizePlacement(unnormalized)
+        assertEquals(1.2f, normalized.scale, 0.001f)
+        assertTrue(normalized.anchorRight)
+        assertEquals(5, normalized.xSteps)
+        assertEquals(0, normalized.bottomSteps)
     }
 
     @Test
@@ -527,13 +483,10 @@ class OverPadEngineTest {
 
     @Test
     fun fpsMouseLookFilter_isSmoothResponsiveAndRefreshRateIndependentForMobileShooterFeel() {
-        val fps = DefaultPresets.fpsPro()
-        val console = DefaultPresets.consoleFull()
-        assertTrue(fps.triggerDragAimEnabled)
-        assertTrue(console.triggerDragAimEnabled)
+        val preset = testPreset()
+        assertTrue(preset.triggerDragAimEnabled)
         assertEquals(4.0f, com.example.xinput.TouchMouseLookFilter.DEFAULT_SENSITIVITY, 0.0001f)
-        assertEquals(4.0f, fps.fpsLookSensitivity, 0.0001f)
-        assertEquals(4.0f, console.fpsLookSensitivity, 0.0001f)
+        assertEquals(4.0f, preset.fpsLookSensitivity, 0.0001f)
 
         // 0. Perceptual 1-10 displayed scale calibration (stored levels 0-9):
         //    - Stored level 3 matches legacy 6.0x threshold (21.3 / 6.0 = 3.55 dp)
@@ -696,24 +649,24 @@ class OverPadEngineTest {
         assertTrue(rightSide.anchorRight)
 
         // Hit testing uses anchored bounds. L3 sits directly next to LEFT_STICK.
-        val preset = DefaultPresets.consoleFull()
-            .let { base ->
-                base.updatePlacement(
-                    base.placementFor(ControlType.LEFT_STICK).copy(
-                        anchorRight = false,
-                        xSteps = 10,
-                        bottomSteps = 10,
-                        visible = true
-                    )
-                ).updatePlacement(
-                    base.placementFor(ControlType.BUTTON_L3).copy(
-                        anchorRight = false,
-                        xSteps = 16,
-                        bottomSteps = 10,
-                        visible = true
-                    )
+        val preset = testPreset(
+            controls = listOf(
+                ControlPlacement(
+                    type = ControlType.LEFT_STICK,
+                    anchorRight = false,
+                    xSteps = 10,
+                    bottomSteps = 10,
+                    visible = true
+                ),
+                ControlPlacement(
+                    type = ControlType.BUTTON_L3,
+                    anchorRight = false,
+                    xSteps = 16,
+                    bottomSteps = 10,
+                    visible = true
                 )
-            }
+            )
+        )
         // Canvas 1000x500 px at density 2: 16px step, 48dp control is 96px.
         // L3 xSteps 16 -> left 256, center 304; bottomSteps 10 -> top 500 - 160 - 96 = 244, center 292.
         val hitL3 = com.example.ui.gamepad.ControlDragHelper.findHitControl(
@@ -742,15 +695,15 @@ class OverPadEngineTest {
     }
 
     @Test
-    fun controlDragHelper_docksTopAndSnapsToScreenCenter() {
+    fun controlDragHelper_anchorsByHorizontalThirdAndUsesOneVerticalGrid() {
         val start = ControlPlacement(
             type = ControlType.BUTTON_A,
             anchorRight = false,
             xSteps = 10,
             bottomSteps = 10
         )
-        // Density 2 -> 16px steps; a 48dp control is 96px. On a 1010px tall canvas the
-        // bottom grid is off by half a step at the top edge, so top docking must not use it.
+        // Density 2 -> 16px steps; a 48dp control is 96px. On a 1010px tall canvas the one
+        // bottom-anchored vertical grid reaches every row, including the top edge region.
         val topDocked = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
             start = start,
             totalDeltaXPx = 0f,
@@ -759,31 +712,31 @@ class OverPadEngineTest {
             canvasHeightPx = 1010f,
             densityPx = 2f
         )
-        assertTrue(topDocked.anchorTop)
-        assertFalse(topDocked.anchorCenterY)
-        assertEquals(0, topDocked.bottomSteps)
+        assertEquals(57, topDocked.bottomSteps)
         val topBounds = topDocked.resolveBoundsPx(2000f, 1010f, 2f)
-        assertEquals(0, topBounds.top)
-        assertTrue(ControlEdgeFlush.fromBounds(topBounds, 2000f, 1010f).top)
+        assertEquals(2, topBounds.top)
+        assertEquals(0, (1010 - (topBounds.top + topBounds.height)) % 16)
 
-        // The top coordinate is saved at the nearest grid point and stays top-anchored on a larger display.
-        val nearTop = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+        // A neighbor stacked above a row near the vertical center stays on the same grid.
+        val centerRow = start.copy(bottomSteps = 28)
+        val centerRowBounds = centerRow.resolveBoundsPx(2000f, 1010f, 2f)
+        val aboveRow = centerRow.copy(bottomSteps = 34)
+        val aboveBounds = aboveRow.resolveBoundsPx(2000f, 1010f, 2f)
+        assertEquals(centerRowBounds.top, aboveBounds.top + aboveBounds.height)
+
+        // Left third -> left anchor.
+        val leftSide = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
             start = start,
-            totalDeltaXPx = 0f,
-            totalDeltaYPx = -(754f - 21f),
+            totalDeltaXPx = 100f,
+            totalDeltaYPx = 0f,
             canvasWidthPx = 2000f,
-            canvasHeightPx = 1010f,
+            canvasHeightPx = 1024f,
             densityPx = 2f
         )
-        assertTrue(nearTop.anchorTop)
-        assertEquals(1, nearTop.bottomSteps)
-        assertEquals(16, nearTop.resolveBoundsPx(2000f, 1010f, 2f).top)
-        assertTrue(GridSnapper.normalizePlacement(nearTop).anchorTop)
-        assertEquals(16, nearTop.resolveBoundsPx(2560f, 1600f, 2f).top)
-        assertEquals(0, topDocked.resolveBoundsPx(2560f, 1600f, 2f).top)
+        assertFalse(leftSide.anchorCenterX)
+        assertFalse(leftSide.anchorRight)
 
-        // Drag near the screen center on 2000x1024: start bounds are left 160, top 768;
-        // a 48dp control is 96px, so the exact center needs deltas of 792px and -304px.
+        // Middle third -> center anchor.
         val centered = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
             start = start,
             totalDeltaXPx = 792f,
@@ -793,20 +746,17 @@ class OverPadEngineTest {
             densityPx = 2f
         )
         assertTrue(centered.anchorCenterX)
-        assertTrue(centered.anchorCenterY)
         assertFalse(centered.anchorRight)
-        assertFalse(centered.anchorTop)
         assertEquals(0, centered.xSteps)
-        assertEquals(0, centered.bottomSteps)
+        assertEquals(29, centered.bottomSteps)
         val centeredBounds = centered.resolveBoundsPx(2000f, 1024f, 2f)
         assertEquals(1000f, centeredBounds.centerX, 0.001f)
         assertEquals(512f, centeredBounds.centerY, 0.001f)
         val largerCentered = centered.resolveBoundsPx(2560f, 1600f, 2f)
         assertEquals(1280f, largerCentered.centerX, 0.001f)
-        assertEquals(800f, largerCentered.centerY, 0.001f)
+        assertEquals(1040, largerCentered.top)
 
-        // Near the center line (inside the center anchor radius) but outside the snap radius,
-        // the offset is stored relative to the center at the nearest grid step.
+        // Off-center middle third stores a signed center offset.
         val nearCenter = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
             start = start,
             totalDeltaXPx = 820f,
@@ -816,9 +766,21 @@ class OverPadEngineTest {
             densityPx = 2f
         )
         assertTrue(nearCenter.anchorCenterX)
-        assertTrue(nearCenter.anchorCenterY)
         assertEquals(2, nearCenter.xSteps)
         assertEquals(1000f + 2f * 16f, nearCenter.resolveBoundsPx(2000f, 1024f, 2f).centerX, 0.001f)
+
+        // Right third -> right anchor.
+        val rightSide = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = start,
+            totalDeltaXPx = 1600f,
+            totalDeltaYPx = 0f,
+            canvasWidthPx = 2000f,
+            canvasHeightPx = 1024f,
+            densityPx = 2f
+        )
+        assertTrue(rightSide.anchorRight)
+        assertFalse(rightSide.anchorCenterX)
+
     }
 
     @Test
@@ -1103,16 +1065,18 @@ class OverPadEngineTest {
         )
         val movedA = moved[ControlType.BUTTON_A]!!
         val movedB = moved[ControlType.BUTTON_B]!!
-        assertEquals(20, movedA.xSteps)
+        assertTrue(movedA.anchorCenterX)
+        assertTrue(movedB.anchorCenterX)
+        assertEquals(-8, movedA.xSteps)
         assertEquals(15, movedA.bottomSteps)
-        assertEquals(26, movedB.xSteps)
+        assertEquals(-2, movedB.xSteps)
         assertEquals(15, movedB.bottomSteps)
 
         val aBefore = hits.first { it.type == ControlType.BUTTON_A }.resolveBoundsPx(1000f, 1000f, 2f)
         val aAfter = movedA.resolveBoundsPx(1000f, 1000f, 2f)
         val bBefore = hits.first { it.type == ControlType.BUTTON_B }.resolveBoundsPx(1000f, 1000f, 2f)
         val bAfter = movedB.resolveBoundsPx(1000f, 1000f, 2f)
-        assertEquals(160, aAfter.left - aBefore.left)
+        assertEquals(164, aAfter.left - aBefore.left)
         assertEquals(-80, aAfter.top - aBefore.top)
         assertEquals(aAfter.left - aBefore.left, bAfter.left - bBefore.left)
         assertEquals(aAfter.top - aBefore.top, bAfter.top - bBefore.top)
@@ -1130,9 +1094,8 @@ class OverPadEngineTest {
         val centered = ControlPlacement(
             type = ControlType.BUTTON_B,
             anchorCenterX = true,
-            anchorCenterY = true,
             xSteps = -2,
-            bottomSteps = -2,
+            bottomSteps = 0,
             visible = true
         )
         val starts = listOf(leader, centered)
@@ -1234,12 +1197,10 @@ class OverPadEngineTest {
 
     @Test
     fun profileBackupCodec_roundTripsFullProfilesBindingsAndSinglePreset() {
-        val customPreset = DefaultPresets.fpsPro()
+        val customPreset = testPreset()
             .copy(
                 id = "preset_custom_abc123",
                 name = "Arena Custom",
-                category = PresetCategory.CUSTOM,
-                isBuiltIn = false,
                 opacity = 0.85f
             )
             .let { base ->
@@ -1251,7 +1212,7 @@ class OverPadEngineTest {
                     )
                 )
             }
-        val builtInPreset = DefaultPresets.consoleFull()
+        val otherPreset = testPreset(id = "preset_other", name = "Other Preset")
         val bindings = listOf(
             AppPresetBinding(
                 packageName = "com.example.game",
@@ -1261,7 +1222,7 @@ class OverPadEngineTest {
         )
 
         val encoded = ProfileBackupCodec.encodeBackup(
-            presets = listOf(builtInPreset, customPreset),
+            presets = listOf(otherPreset, customPreset),
             bindings = bindings,
             defaultPresetId = customPreset.id,
             exportedAtEpochMs = 1700000000000L
@@ -1299,8 +1260,7 @@ class OverPadEngineTest {
 
     @Test
     fun profileBackupCodec_roundTripsAndSanitizesAdsButtonBindings() {
-        val preset = DefaultPresets.fpsPro()
-            .copy(id = "preset_ads", name = "ADS Shooter", isBuiltIn = false)
+        val preset = testPreset(id = "preset_ads", name = "ADS Shooter")
             .let { base ->
                 base.updatePlacement(
                     base.placementFor(ControlType.TRIGGER_RT).copy(adsButton = ControlType.TRIGGER_LT)
@@ -1443,8 +1403,6 @@ class OverPadEngineTest {
                 scales.forEach { scale ->
                     val placement = ControlPlacement(
                         type = type,
-                        xFraction = 0.5f,
-                        yFraction = 0.5f,
                         scale = scale,
                         shape = shape
                     )
@@ -1730,8 +1688,7 @@ class OverPadEngineTest {
         )
         assertEquals(63, ControlIcon.entries.size)
 
-        val preset = DefaultPresets.fpsPro()
-            .copy(id = "preset_icons", name = "Custom Icons", isBuiltIn = false)
+        val preset = testPreset(id = "preset_icons", name = "Custom Icons")
             .let { base ->
                 base.updatePlacement(
                     base.placementFor(ControlType.BUTTON_A).copy(

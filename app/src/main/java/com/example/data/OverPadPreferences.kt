@@ -9,16 +9,14 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.model.DefaultPresets
 import com.example.xinput.TouchMouseLookFilter
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.overPadDataStore: DataStore<Preferences> by preferencesDataStore(name = "operpad_prefs")
 
 data class OverPadUserSettings(
-    val defaultPresetId: String = DefaultPresets.ID_FPS_PRO,
+    val defaultPresetId: String = "",
     val hapticFeedbackEnabled: Boolean = true,
     val udpBridgeEnabled: Boolean = false,
     val udpHost: String = "127.0.0.1",
@@ -40,12 +38,11 @@ class OverPadPreferences(private val context: Context) {
         val FPS_ANTI_DEADZONE = floatPreferencesKey("fps_anti_deadzone")
         val NOTIFICATION_QUICK_ACTION = booleanPreferencesKey("notification_quick_action")
         val QS_TILE_ADDED = booleanPreferencesKey("qs_tile_added")
-        val BUILT_IN_FPS_PRO_REVISION = intPreferencesKey("built_in_fps_pro_revision")
     }
 
     val settingsFlow: Flow<OverPadUserSettings> = context.overPadDataStore.data.map { prefs ->
         OverPadUserSettings(
-            defaultPresetId = prefs[Keys.DEFAULT_PRESET_ID] ?: DefaultPresets.ID_FPS_PRO,
+            defaultPresetId = prefs[Keys.DEFAULT_PRESET_ID] ?: "",
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
             udpBridgeEnabled = prefs[Keys.UDP_BRIDGE_ENABLED] ?: false,
             udpHost = prefs[Keys.UDP_HOST] ?: "127.0.0.1",
@@ -95,11 +92,4 @@ class OverPadPreferences(private val context: Context) {
         context.overPadDataStore.edit { it[Keys.QS_TILE_ADDED] = added }
     }
 
-    suspend fun getBuiltInFpsProRevision(): Int {
-        return context.overPadDataStore.data.first()[Keys.BUILT_IN_FPS_PRO_REVISION] ?: 0
-    }
-
-    suspend fun setBuiltInFpsProRevision(revision: Int) {
-        context.overPadDataStore.edit { it[Keys.BUILT_IN_FPS_PRO_REVISION] = revision }
-    }
 }

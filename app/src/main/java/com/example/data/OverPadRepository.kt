@@ -2,7 +2,6 @@ package com.example.data
 
 import com.example.model.AppPresetBinding
 import com.example.model.ControllerPreset
-import com.example.model.DefaultPresets
 import com.example.model.PresetCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -23,31 +22,6 @@ class OverPadRepository(
 
     val userSettingsFlow: Flow<OverPadUserSettings> = preferences.settingsFlow
 
-    suspend fun ensureDefaultPresetsSeeded() {
-        val existing = dao.getAllPresetsOnce()
-        val existingIds = existing.map { it.id }.toSet()
-        val missingDefaults = DefaultPresets.all.filter { it.id !in existingIds }
-        if (missingDefaults.isNotEmpty()) {
-            dao.upsertPresets(missingDefaults.map { it.toEntity() })
-        }
-        val currentRevision = preferences.getBuiltInFpsProRevision()
-        if (currentRevision < CURRENT_FPS_PRO_REVISION) {
-            val retiredIds = listOf("preset_action_arena", "preset_retro_2d")
-            retiredIds.forEach { dao.deleteBindingsForPreset(it) }
-            dao.deletePresetsByIds(retiredIds)
-            dao.upsertPresets(DefaultPresets.all.map { it.toEntity() })
-            val currentDefaultId = preferences.settingsFlow.first().defaultPresetId
-            if (currentDefaultId in retiredIds) {
-                preferences.setDefaultPresetId(DefaultPresets.ID_FPS_PRO)
-            }
-            preferences.setBuiltInFpsProRevision(CURRENT_FPS_PRO_REVISION)
-        }
-    }
-
-    private companion object {
-        const val CURRENT_FPS_PRO_REVISION = 8
-    }
-
     suspend fun savePreset(preset: ControllerPreset) {
         dao.upsertPreset(preset.toEntity())
     }
@@ -61,12 +35,6 @@ class OverPadRepository(
         )
         dao.upsertPreset(custom.toEntity())
         return custom
-    }
-
-    suspend fun resetBuiltInPreset(presetId: String): ControllerPreset? {
-        val canonical = DefaultPresets.byId(presetId) ?: return null
-        dao.upsertPreset(canonical.toEntity())
-        return canonical
     }
 
     suspend fun deleteCustomPreset(presetId: String) {
@@ -142,10 +110,9 @@ class OverPadRepository(
         val backup = ProfileBackupCodec.decodeBackup(json)
         val sanitizedPresets = backup.presets.map { preset ->
             val safeId = preset.id.trim().ifBlank { "preset_custom_${UUID.randomUUID().toString().take(8)}" }
-            val isCanonicalBuiltIn = DefaultPresets.byId(safeId) != null
             preset.copy(
                 id = safeId,
-                isBuiltIn = isCanonicalBuiltIn
+                isBuiltIn = false
             )
         }
         dao.upsertPresets(sanitizedPresets.map { it.toEntity() })

@@ -28,7 +28,6 @@ import com.example.model.ControlEdgeFlush
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
-import com.example.model.DefaultPresets
 import com.example.ui.gamepad.FpsRightLookZoneSurface
 import com.example.ui.gamepad.GamepadControlNode
 import com.example.ui.gamepad.LeftMoveZoneSurface
@@ -65,7 +64,7 @@ class OverPadOverlayService : Service() {
     private var lastRenderedSignature: String? = null
     private var lastHudWindowSize: Pair<Int, Int>? = null
     private var lastEditWindowSize: Pair<Int, Int>? = null
-    private var cachedPresets: List<ControllerPreset> = DefaultPresets.all
+    private var cachedPresets: List<ControllerPreset> = emptyList()
     private var pendingPresetSave: ControllerPreset? = null
     private var presetSaveJob: Job? = null
 
@@ -86,8 +85,8 @@ class OverPadOverlayService : Service() {
 
         serviceScope.launch {
             app.repository.presetsFlow.collect { list ->
+                cachedPresets = list
                 if (list.isNotEmpty()) {
-                    cachedPresets = list
                     val state = app.overlayState.value
                     val hasPendingSave = pendingPresetSave != null || presetSaveJob?.isActive == true
                     if (!hasPendingSave && !state.isOverlayEditMode && !state.isOverlaySettingsOpen) {
@@ -329,8 +328,7 @@ class OverPadOverlayService : Service() {
             append(screenW).append('x').append(screenH).append('|')
             preset.controls.forEach {
                 append(it.type.name).append(':').append(it.anchorRight).append(',')
-                    .append(it.anchorTop).append(',').append(it.anchorCenterX).append(',')
-                    .append(it.anchorCenterY).append(',')
+                    .append(it.anchorCenterX).append(',')
                     .append(it.xSteps).append(',').append(it.bottomSteps)
                     .append(',').append(it.scale).append(',').append(it.visible)
                     .append(',').append(it.resolvedShape().name).append(',').append(it.toggleable)
@@ -601,7 +599,7 @@ class OverPadOverlayService : Service() {
                 val settings by app.repository.userSettingsFlow.collectAsState(initial = null)
                 OverlaySettingsHud(
                     runtimeState = runtime,
-                    allPresets = presets.ifEmpty { DefaultPresets.all },
+                    allPresets = presets,
                     antiDeadzone = settings?.fpsAntiDeadzone
                         ?: com.example.xinput.TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
                     onUpdateAntiDeadzone = { boost ->

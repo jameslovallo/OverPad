@@ -56,8 +56,7 @@ object PresetJsonMapper {
 
     fun fromJson(json: String): List<ControlPlacement> {
         return runCatching {
-            val migrated = json.replace("\"TOUCH_INTERACT\"", "\"USE\"")
-            (adapter.fromJson(migrated)?.items ?: emptyList())
+            (adapter.fromJson(json)?.items ?: emptyList())
                 .map { com.example.model.GridSnapper.normalizePlacement(it) }
         }.getOrDefault(emptyList())
     }

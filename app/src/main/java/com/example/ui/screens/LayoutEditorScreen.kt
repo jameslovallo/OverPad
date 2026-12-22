@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -109,7 +108,6 @@ fun LayoutEditorScreen(
     onSelectControl: (ControlType) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit,
     onDuplicatePreset: (ControllerPreset, String) -> Unit,
-    onResetBuiltInPreset: (String) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
     onExportPreset: ((presetId: String, uri: Uri) -> Unit)? = null,
     onNavigateBack: (() -> Unit)? = null
@@ -240,27 +238,18 @@ fun LayoutEditorScreen(
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate preset")
                     }
-                    if (preset.isBuiltIn) {
-                        IconButton(
-                            onClick = { onResetBuiltInPreset(preset.id) },
-                            modifier = Modifier.testTag("reset_preset_button")
-                        ) {
-                            Icon(Icons.Default.RestartAlt, contentDescription = "Reset preset")
-                        }
-                    } else {
-                        IconButton(
-                            onClick = {
-                                onDeleteCustomPreset(preset.id)
-                                onNavigateBack()
-                            },
-                            modifier = Modifier.testTag("delete_preset_button")
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Delete preset",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
+                    IconButton(
+                        onClick = {
+                            onDeleteCustomPreset(preset.id)
+                            onNavigateBack()
+                        },
+                        modifier = Modifier.testTag("delete_preset_button")
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete preset",
+                            tint = MaterialTheme.colorScheme.error
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -534,11 +523,7 @@ private fun EditorCanvasStage(
                         displayPlacement.anchorRight -> "R $xDp"
                         else -> "L $xDp"
                     }
-                    val yLabel = when {
-                        displayPlacement.anchorCenterY -> "C $bottomDp"
-                        displayPlacement.anchorTop -> "T $bottomDp"
-                        else -> "B $bottomDp"
-                    }
+                    val yLabel = "B $bottomDp"
                     Text(
                         text = "$xLabel · $yLabel dp",
                         style = MaterialTheme.typography.labelSmall,

@@ -38,7 +38,6 @@ object ProfileBackupCodec {
 
     private val moshi: Moshi = Moshi.Builder().build()
     private val backupAdapter = moshi.adapter(OverPadProfileBackup::class.java).indent("  ")
-    private val singlePresetAdapter = moshi.adapter(ControllerPreset::class.java).indent("  ")
 
     fun encodeBackup(
         presets: List<ControllerPreset>,
@@ -76,23 +75,13 @@ object ProfileBackupCodec {
     }
 
     fun decodeBackup(json: String): OverPadProfileBackup {
-        val trimmed = json.trim().replace("\"TOUCH_INTERACT\"", "\"USE\"")
+        val trimmed = json.trim()
         require(trimmed.isNotEmpty()) { "Profile backup file is empty." }
 
         val parsedBackup = runCatching { backupAdapter.fromJson(trimmed) }.getOrNull()
         if (parsedBackup != null && parsedBackup.presets.isNotEmpty()) {
             return parsedBackup.copy(
                 presets = parsedBackup.presets.map(::normalizePreset)
-            )
-        }
-
-        val singlePreset = runCatching { singlePresetAdapter.fromJson(trimmed) }.getOrNull()
-        if (singlePreset != null && singlePreset.name.isNotBlank() && singlePreset.controls.isNotEmpty()) {
-            return OverPadProfileBackup(
-                formatVersion = CURRENT_VERSION,
-                presets = listOf(normalizePreset(singlePreset)),
-                bindings = emptyList(),
-                defaultPresetId = singlePreset.id
             )
         }
 

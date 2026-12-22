@@ -167,13 +167,10 @@ object ControlDragHelper {
         }
     }
 
-    private enum class HorizontalAnchor { LEFT, RIGHT, CENTER }
-    private enum class VerticalAnchor { BOTTOM, TOP, CENTER }
-
     /**
      * Moves a whole temporary group by the same grid-snapped pixel delta as its dragged
      * leader. Every member is translated by the exact same pixel offset so spacing is
-     * kept even when members are anchored to the screen center, which uses its own grid.
+     * kept even when members share the center grid of the middle horizontal third.
      */
     fun computeGroupDraggedPlacements(
         starts: List<ControlPlacement>,
@@ -282,85 +279,33 @@ object ControlDragHelper {
     ): ControlPlacement {
         val stepPx = GridSnapper.GRID_STEP_DP * densityPx * effectiveScaleMultiplier
         if (stepPx <= 0f) return start
-        val originalX = when {
-            start.anchorCenterX -> HorizontalAnchor.CENTER
-            start.anchorRight -> HorizontalAnchor.RIGHT
-            else -> HorizontalAnchor.LEFT
+        val targetCenterX = targetLeft + widthPx / 2f
+        val xAnchor = GridSnapper.horizontalAnchorForCenterX(targetCenterX, canvasWidthPx)
+        val xSteps = when (xAnchor) {
+            GridSnapper.HorizontalAnchor.LEFT ->
+                (targetLeft / stepPx).roundToInt()
+            GridSnapper.HorizontalAnchor.RIGHT ->
+                ((canvasWidthPx - (targetLeft + widthPx)) / stepPx).roundToInt()
+            GridSnapper.HorizontalAnchor.CENTER ->
+                ((targetCenterX - canvasWidthPx / 2f) / stepPx).roundToInt()
         }
-        val originalY = when {
-            start.anchorCenterY -> VerticalAnchor.CENTER
-            start.anchorTop -> VerticalAnchor.TOP
-            else -> VerticalAnchor.BOTTOM
-        }
-        val xOrder = listOf(originalX) + HorizontalAnchor.entries.filter { it != originalX }
-        val yOrder = listOf(originalY) + VerticalAnchor.entries.filter { it != originalY }
-        var best: ControlPlacement? = null
-        var bestError = Int.MAX_VALUE
-
-        xOrder.forEach { xAnchor ->
-            val xSteps = when (xAnchor) {
-                HorizontalAnchor.LEFT -> (targetLeft / stepPx).roundToInt()
-                HorizontalAnchor.RIGHT -> ((canvasWidthPx - (targetLeft + widthPx)) / stepPx).roundToInt()
-                HorizontalAnchor.CENTER -> (
-                    (targetLeft + widthPx / 2f - canvasWidthPx / 2f) / stepPx
-                ).roundToInt()
-            }
-            yOrder.forEach { yAnchor ->
-                val verticalSteps = when (yAnchor) {
-                    VerticalAnchor.BOTTOM -> ((canvasHeightPx - (targetTop + heightPx)) / stepPx).roundToInt()
-                    VerticalAnchor.TOP -> (targetTop / stepPx).roundToInt()
-                    VerticalAnchor.CENTER -> (
-                        (targetTop + heightPx / 2f - canvasHeightPx / 2f) / stepPx
-                    ).roundToInt()
-                }
-                val candidate = start.copy(
-                    xFraction = null,
-                    yFraction = null,
-                    anchorRight = xAnchor == HorizontalAnchor.RIGHT,
-                    anchorCenterX = xAnchor == HorizontalAnchor.CENTER,
-                    anchorTop = yAnchor == VerticalAnchor.TOP,
-                    anchorCenterY = yAnchor == VerticalAnchor.CENTER,
-                    xSteps = xSteps,
-                    bottomSteps = verticalSteps
-                )
-                val bounds = candidate.resolveBoundsPx(
-                    canvasWidthPx = canvasWidthPx,
-                    canvasHeightPx = canvasHeightPx,
-                    density = densityPx,
-                    scaleMultiplier = effectiveScaleMultiplier
-                )
-                val error = abs(bounds.left - targetLeft) + abs(bounds.top - targetTop)
-                if (error < bestError) {
-                    bestError = error
-                    best = candidate
-                    if (error == 0) return best
-                }
-            }
-        }
-        return best ?: start
-    }
-
-    private fun sharesVerticalEdge(a: ControlPixelBounds, b: ControlPixelBounds, tolerancePx: Float = 2f): Boolean {
-        val overlap = minOf(a.top + a.height, b.top + b.height) - maxOf(a.top, b.top)
-        if (overlap <= tolerancePx) return false
-        return abs(a.left - (b.left + b.width)) <= tolerancePx ||
-            abs(b.left - (a.left + a.width)) <= tolerancePx
-    }
-
-    private fun sharesHorizontalEdge(a: ControlPixelBounds, b: ControlPixelBounds, tolerancePx: Float = 2f): Boolean {
-        val overlap = minOf(a.left + a.width, b.left + b.width) - maxOf(a.left, b.left)
-        if (overlap <= tolerancePx) return false
-        return abs(a.top - (b.top + b.height)) <= tolerancePx ||
-            abs(b.top - (a.top + a.height)) <= tolerancePx
+        val bottomSteps = ((canvasHeightPx - (targetTop + heightPx)) / stepPx).roundToInt()
+        return start.copy(
+            anchorRight = xAnchor == GridSnapper.HorizontalAnchor.RIGHT,
+            anchorCenterX = xAnchor == GridSnapper.HorizontalAnchor.CENTER,
+            xSteps = xSteps,
+            bottomSteps = bottomSteps
+        )
     }
 
     /**
-     * Moves a placement by a pointer delta, snaps its edges to grid steps, and anchors it to
-     * the closest horizontal edge, the nearest vertical edge (bottom or top), or the screen
-     * center when the control is dragged near the center line. Center offsets are signed:
-     * positive moves right and down from the center. A control can also stay on a center
-     * grid away from the center line when that grid lines up flush with a neighbor.
+     * Moves a placement by a pointer delta and snaps it to the grid for the horizontal third
+     * the control occupies: left third anchors to the left edge, middle third anchors to the
+     * screen center, and right third anchors to the right edge. Vertical position always uses
+     * one continuous bottom-anchored grid that covers the whole screen, so rows line up across
+     * the vertical center instead of switching to a separate center grid.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun computeDraggedPlacement(
         start: ControlPlacement,
         totalDeltaXPx: Float,
@@ -387,101 +332,34 @@ object ControlDragHelper {
         val maxTop = (canvasHeightPx - hPx).coerceAtLeast(0f)
         val clampedLeft = (bounds.left + totalDeltaXPx).coerceIn(0f, maxLeft)
         val clampedTop = (bounds.top + totalDeltaYPx).coerceIn(0f, maxTop)
-        val neighborBounds = if (neighbors.isEmpty()) {
-            emptyList()
-        } else {
-            neighbors
-                .filter { it.type != start.type }
-                .map {
-                    it.resolveBoundsPx(
-                        canvasWidthPx = canvasWidthPx,
-                        canvasHeightPx = canvasHeightPx,
-                        density = densityPx,
-                        scaleMultiplier = effectiveScaleMultiplier
-                    )
-                }
-        }
 
-        val centerAnchorRadiusPx = GridSnapper.CENTER_ANCHOR_RADIUS_STEPS * stepPx
-        val centerSnapRadiusPx = GridSnapper.CENTER_SNAP_RADIUS_STEPS * stepPx
+        val targetCenterX = clampedLeft + wPx / 2f
+        val xAnchor = GridSnapper.horizontalAnchorForCenterX(targetCenterX, canvasWidthPx)
+        val maxXSteps = floor(maxLeft / stepPx + 1e-4f).toInt().coerceAtLeast(0)
         val maxCenterXSteps = floor(maxLeft / (2f * stepPx) + 1e-4f).toInt().coerceAtLeast(0)
-        val maxCenterYSteps = floor(maxTop / (2f * stepPx) + 1e-4f).toInt().coerceAtLeast(0)
-
-        val centerX = clampedLeft + wPx / 2f
-        val offsetXFromCenter = centerX - canvasWidthPx / 2f
-        val centerXSteps = if (abs(offsetXFromCenter) <= centerSnapRadiusPx) {
-            0
-        } else {
-            (offsetXFromCenter / stepPx)
-                .roundToInt()
-                .coerceIn(-maxCenterXSteps, maxCenterXSteps)
-        }
-        val centerXCandidate = ControlPixelBounds(
-            left = (canvasWidthPx / 2f + centerXSteps * stepPx - wPx / 2f).roundToInt(),
-            top = clampedTop.roundToInt(),
-            width = wPx.roundToInt(),
-            height = hPx.roundToInt()
-        )
-        val centerXAttachesByEdge = neighborBounds.any { neighbor ->
-            sharesVerticalEdge(centerXCandidate, neighbor)
-        }
-        val anchorCenterX = abs(offsetXFromCenter) <= centerAnchorRadiusPx || centerXAttachesByEdge
-        val anchorRight: Boolean
-        val xSteps: Int
-        if (anchorCenterX) {
-            anchorRight = false
-            xSteps = centerXSteps
-        } else {
-            anchorRight = centerX > canvasWidthPx / 2f
-            val maxXSteps = floor(maxLeft / stepPx + 1e-4f).toInt().coerceAtLeast(0)
-            xSteps = if (anchorRight) {
-                (canvasWidthPx - (clampedLeft + wPx)) / stepPx
-            } else {
-                clampedLeft / stepPx
-            }.roundToInt().coerceIn(0, maxXSteps)
+        val anchorCenterX = xAnchor == GridSnapper.HorizontalAnchor.CENTER
+        val anchorRight = xAnchor == GridSnapper.HorizontalAnchor.RIGHT
+        val xSteps = when (xAnchor) {
+            GridSnapper.HorizontalAnchor.LEFT ->
+                (clampedLeft / stepPx).roundToInt().coerceIn(0, maxXSteps)
+            GridSnapper.HorizontalAnchor.RIGHT ->
+                ((canvasWidthPx - (clampedLeft + wPx)) / stepPx)
+                    .roundToInt()
+                    .coerceIn(0, maxXSteps)
+            GridSnapper.HorizontalAnchor.CENTER ->
+                ((targetCenterX - canvasWidthPx / 2f) / stepPx)
+                    .roundToInt()
+                    .coerceIn(-maxCenterXSteps, maxCenterXSteps)
         }
 
-        val centerY = clampedTop + hPx / 2f
-        val offsetYFromCenter = centerY - canvasHeightPx / 2f
-        val centerYSteps = if (abs(offsetYFromCenter) <= centerSnapRadiusPx) {
-            0
-        } else {
-            (offsetYFromCenter / stepPx)
-                .roundToInt()
-                .coerceIn(-maxCenterYSteps, maxCenterYSteps)
-        }
-        val centerYCandidate = ControlPixelBounds(
-            left = clampedLeft.roundToInt(),
-            top = (canvasHeightPx / 2f + centerYSteps * stepPx - hPx / 2f).roundToInt(),
-            width = wPx.roundToInt(),
-            height = hPx.roundToInt()
-        )
-        val centerYAttachesByEdge = neighborBounds.any { neighbor ->
-            sharesHorizontalEdge(centerYCandidate, neighbor)
-        }
-        val anchorCenterY = abs(offsetYFromCenter) <= centerAnchorRadiusPx || centerYAttachesByEdge
-        val anchorTop: Boolean
-        val verticalSteps: Int
-        if (anchorCenterY) {
-            anchorTop = false
-            verticalSteps = centerYSteps
-        } else {
-            anchorTop = centerY < canvasHeightPx / 2f
-            val maxVerticalSteps = floor(maxTop / stepPx + 1e-4f).toInt().coerceAtLeast(0)
-            verticalSteps = if (anchorTop) {
-                clampedTop / stepPx
-            } else {
-                (canvasHeightPx - (clampedTop + hPx)) / stepPx
-            }.roundToInt().coerceIn(0, maxVerticalSteps)
-        }
+        val maxVerticalSteps = floor(maxTop / stepPx + 1e-4f).toInt().coerceAtLeast(0)
+        val verticalSteps = ((canvasHeightPx - (clampedTop + hPx)) / stepPx)
+            .roundToInt()
+            .coerceIn(0, maxVerticalSteps)
 
         return start.copy(
-            xFraction = null,
-            yFraction = null,
             anchorRight = anchorRight,
-            anchorTop = anchorTop,
             anchorCenterX = anchorCenterX,
-            anchorCenterY = anchorCenterY,
             xSteps = xSteps,
             bottomSteps = verticalSteps
         )

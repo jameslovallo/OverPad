@@ -7,7 +7,7 @@ import com.example.data.OverPadPreferences
 import com.example.data.OverPadRepository
 import com.example.model.AppPresetBinding
 import com.example.model.ControllerPreset
-import com.example.model.DefaultPresets
+import com.example.model.GridSnapper
 import com.example.overlay.OverPadOverlayService
 import com.example.overlay.OverlayNotificationHelper
 import com.example.shizuku.PhysicalControllerMonitor
@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 
 data class OverlayRuntimeState(
     val isRunning: Boolean = false,
-    val activePreset: ControllerPreset = DefaultPresets.fpsPro(),
+    val activePreset: ControllerPreset = GridSnapper.emptyPreset(),
     val detectedPackageName: String? = null,
     val detectedAppLabel: String? = null,
     val autoMatchedByApp: Boolean = false,
@@ -65,9 +65,9 @@ class OverPadApplication : Application() {
     val isAppInMultiWindow: StateFlow<Boolean> = _isAppInMultiWindow.asStateFlow()
 
     private var appPresetMonitorJob: Job? = null
-    private var cachedPresets: List<ControllerPreset> = DefaultPresets.all
+    private var cachedPresets: List<ControllerPreset> = emptyList()
     private var cachedBindings: List<AppPresetBinding> = emptyList()
-    private var defaultPresetId: String = DefaultPresets.ID_FPS_PRO
+    private var defaultPresetId: String = ""
     private var lastForegroundPackage: String? = null
     private var autoEnabledByAppPackage: String? = null
     private var suppressedAutoEnablePackage: String? = null
@@ -112,7 +112,6 @@ class OverPadApplication : Application() {
         }
 
         applicationScope.launch {
-            repository.ensureDefaultPresetsSeeded()
             val settings = repository.userSettingsFlow.first()
             defaultPresetId = settings.defaultPresetId
             xInputEngine.configureUdpRelay(
@@ -121,10 +120,10 @@ class OverPadApplication : Application() {
                 port = settings.udpPort
             )
             val presets = repository.presetsFlow.first()
-            cachedPresets = presets.ifEmpty { DefaultPresets.all }
+            cachedPresets = presets
             val initial = cachedPresets.firstOrNull { it.id == settings.defaultPresetId }
                 ?: cachedPresets.firstOrNull()
-                ?: DefaultPresets.fpsPro()
+                ?: GridSnapper.emptyPreset()
             updateOverlayState { it.copy(activePreset = initial) }
             OverlayNotificationHelper.syncStandbyNotification(
                 context = this@OverPadApplication,
@@ -145,9 +144,7 @@ class OverPadApplication : Application() {
             ) { presets, bindings, settings, isRunning ->
                 MonitorInputs(presets, bindings, settings.defaultPresetId, isRunning)
             }.collect { (presets, bindings, prefDefaultId, isRunning) ->
-                if (presets.isNotEmpty()) {
-                    cachedPresets = presets
-                }
+                cachedPresets = presets
                 val hadBindings = cachedBindings.isNotEmpty()
                 cachedBindings = bindings
                 defaultPresetId = prefDefaultId

@@ -12,7 +12,7 @@ import com.example.data.OverPadUserSettings
 import com.example.model.AppPresetBinding
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
-import com.example.model.DefaultPresets
+import com.example.model.GridSnapper
 import com.example.model.InstalledAppInfo
 import com.example.overlay.OverPadOverlayService
 import com.example.shizuku.PhysicalControllerState
@@ -44,7 +44,7 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
     val xInputEngine = app.xInputEngine
 
     val presets: StateFlow<List<ControllerPreset>> = repository.presetsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DefaultPresets.all)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val bindings: StateFlow<List<AppPresetBinding>> = repository.bindingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -68,7 +68,7 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
     private val _isLoadingApps = MutableStateFlow(false)
     val isLoadingApps: StateFlow<Boolean> = _isLoadingApps.asStateFlow()
 
-    private val _editingPresetId = MutableStateFlow(DefaultPresets.ID_FPS_PRO)
+    private val _editingPresetId = MutableStateFlow("")
     val editingPresetId: StateFlow<String> = _editingPresetId.asStateFlow()
 
     private val _selectedControl = MutableStateFlow(ControlType.TRIGGER_RT)
@@ -173,23 +173,15 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun resetBuiltInPreset(presetId: String) {
-        viewModelScope.launch {
-            val reset = repository.resetBuiltInPreset(presetId) ?: return@launch
-            if (app.overlayState.value.activePreset.id == reset.id) {
-                app.updateOverlayState { it.copy(activePreset = reset) }
-            }
-        }
-    }
-
     fun deleteCustomPreset(presetId: String) {
         viewModelScope.launch {
             repository.deleteCustomPreset(presetId)
+            val remaining = presets.value.filter { it.id != presetId }
             if (_editingPresetId.value == presetId) {
-                _editingPresetId.value = DefaultPresets.ID_FPS_PRO
+                _editingPresetId.value = remaining.firstOrNull()?.id ?: ""
             }
             if (app.overlayState.value.activePreset.id == presetId) {
-                val fallback = presets.value.firstOrNull { it.id != presetId } ?: DefaultPresets.fpsPro()
+                val fallback = remaining.firstOrNull() ?: GridSnapper.emptyPreset()
                 app.updateOverlayState { it.copy(activePreset = fallback) }
             }
         }
