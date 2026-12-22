@@ -329,6 +329,8 @@ class OverPadOverlayService : Service() {
             append(screenW).append('x').append(screenH).append('|')
             preset.controls.forEach {
                 append(it.type.name).append(':').append(it.anchorRight).append(',')
+                    .append(it.anchorTop).append(',').append(it.anchorCenterX).append(',')
+                    .append(it.anchorCenterY).append(',')
                     .append(it.xSteps).append(',').append(it.bottomSteps)
                     .append(',').append(it.scale).append(',').append(it.visible)
                     .append(',').append(it.resolvedShape().name).append(',').append(it.toggleable)

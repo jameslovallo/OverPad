@@ -742,6 +742,86 @@ class OverPadEngineTest {
     }
 
     @Test
+    fun controlDragHelper_docksTopAndSnapsToScreenCenter() {
+        val start = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorRight = false,
+            xSteps = 10,
+            bottomSteps = 10
+        )
+        // Density 2 -> 16px steps; a 48dp control is 96px. On a 1010px tall canvas the
+        // bottom grid is off by half a step at the top edge, so top docking must not use it.
+        val topDocked = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = start,
+            totalDeltaXPx = 0f,
+            totalDeltaYPx = -2000f,
+            canvasWidthPx = 2000f,
+            canvasHeightPx = 1010f,
+            densityPx = 2f
+        )
+        assertTrue(topDocked.anchorTop)
+        assertFalse(topDocked.anchorCenterY)
+        assertEquals(0, topDocked.bottomSteps)
+        val topBounds = topDocked.resolveBoundsPx(2000f, 1010f, 2f)
+        assertEquals(0, topBounds.top)
+        assertTrue(ControlEdgeFlush.fromBounds(topBounds, 2000f, 1010f).top)
+
+        // The top coordinate is saved at the nearest grid point and stays top-anchored on a larger display.
+        val nearTop = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = start,
+            totalDeltaXPx = 0f,
+            totalDeltaYPx = -(754f - 21f),
+            canvasWidthPx = 2000f,
+            canvasHeightPx = 1010f,
+            densityPx = 2f
+        )
+        assertTrue(nearTop.anchorTop)
+        assertEquals(1, nearTop.bottomSteps)
+        assertEquals(16, nearTop.resolveBoundsPx(2000f, 1010f, 2f).top)
+        assertTrue(GridSnapper.normalizePlacement(nearTop).anchorTop)
+        assertEquals(16, nearTop.resolveBoundsPx(2560f, 1600f, 2f).top)
+        assertEquals(0, topDocked.resolveBoundsPx(2560f, 1600f, 2f).top)
+
+        // Drag near the screen center on 2000x1024: start bounds are left 160, top 768;
+        // a 48dp control is 96px, so the exact center needs deltas of 792px and -304px.
+        val centered = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = start,
+            totalDeltaXPx = 792f,
+            totalDeltaYPx = -304f,
+            canvasWidthPx = 2000f,
+            canvasHeightPx = 1024f,
+            densityPx = 2f
+        )
+        assertTrue(centered.anchorCenterX)
+        assertTrue(centered.anchorCenterY)
+        assertFalse(centered.anchorRight)
+        assertFalse(centered.anchorTop)
+        assertEquals(0, centered.xSteps)
+        assertEquals(0, centered.bottomSteps)
+        val centeredBounds = centered.resolveBoundsPx(2000f, 1024f, 2f)
+        assertEquals(1000f, centeredBounds.centerX, 0.001f)
+        assertEquals(512f, centeredBounds.centerY, 0.001f)
+        val largerCentered = centered.resolveBoundsPx(2560f, 1600f, 2f)
+        assertEquals(1280f, largerCentered.centerX, 0.001f)
+        assertEquals(800f, largerCentered.centerY, 0.001f)
+
+        // Near the center line (inside the center anchor radius) but outside the snap radius,
+        // the offset is stored relative to the center at the nearest grid step.
+        val nearCenter = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = start,
+            totalDeltaXPx = 820f,
+            totalDeltaYPx = -304f,
+            canvasWidthPx = 2000f,
+            canvasHeightPx = 1024f,
+            densityPx = 2f
+        )
+        assertTrue(nearCenter.anchorCenterX)
+        assertTrue(nearCenter.anchorCenterY)
+        assertEquals(2, nearCenter.xSteps)
+        assertEquals(1000f + 2f * 16f, nearCenter.resolveBoundsPx(2000f, 1024f, 2f).centerX, 0.001f)
+    }
+
+    @Test
     fun controlEdgeFlush_squaresCornersOnDockedEdges() {
         val corner = ControlPlacement(
             type = ControlType.BUTTON_A,

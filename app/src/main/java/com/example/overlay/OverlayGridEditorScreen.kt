@@ -88,6 +88,8 @@ import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
 import com.example.ui.gamepad.ControlDragHelper
 import com.example.ui.gamepad.GamepadControlNode
+import com.example.ui.gamepad.drawDragGrid
+import com.example.ui.gamepad.drawEditorCenterLine
 import com.example.ui.screens.ControlGlyphBadge
 import com.example.ui.screens.ShapeGlyphPreview
 import com.example.ui.screens.ValueBadge
@@ -122,6 +124,7 @@ fun OverlayGridEditorScreen(
         var showHiddenTray by rememberSaveable { mutableStateOf(false) }
         var selectedGroup by remember(preset.id) { mutableStateOf<Set<ControlType>>(emptySet()) }
         var marqueeRect by remember { mutableStateOf<Rect?>(null) }
+        var dragCursor by remember { mutableStateOf<Offset?>(null) }
         var groupDragPlacements by remember {
             mutableStateOf<Map<ControlType, ControlPlacement>>(emptyMap())
         }
@@ -245,7 +248,6 @@ fun OverlayGridEditorScreen(
                             if (draggingGroup) {
                                 groupDragPlacements = groupStarts.associate { it.type to it }
                             }
-                            activeDragPlacement = hit
 
                             try {
                                 while (true) {
@@ -288,6 +290,7 @@ fun OverlayGridEditorScreen(
                                         }
                                         currentPlacements = moved
                                         activeDragPlacement = moved[hit.type] ?: hit
+                                        dragCursor = change.position
                                         if (draggingGroup) {
                                             groupDragPlacements = moved
                                         }
@@ -308,6 +311,7 @@ fun OverlayGridEditorScreen(
                                     activeTab = OverlayEditorTab.CONTROL
                                 }
                                 groupDragPlacements = emptyMap()
+                                dragCursor = null
                                 activeDragPlacement = null
                             }
                         }
@@ -338,65 +342,18 @@ fun OverlayGridEditorScreen(
                             strokeWidth = 1.dp.toPx()
                         )
                     }
-                    val stepPx = GridSnapper.GRID_STEP_DP.dp.toPx()
-                    if (stepPx > 0f) {
-                        val strokePx = 1.dp.toPx()
-                        var x = 0f
-                        while (x <= size.width / 2f + 0.5f) {
-                            drawLine(
-                                color = gridColor.copy(alpha = 0.14f),
-                                start = Offset(x, 0f),
-                                end = Offset(x, size.height),
-                                strokeWidth = strokePx
-                            )
-                            x += stepPx
-                        }
-                        var rightX = size.width
-                        while (rightX >= size.width / 2f - 0.5f) {
-                            drawLine(
-                                color = gridColor.copy(alpha = 0.14f),
-                                start = Offset(rightX, 0f),
-                                end = Offset(rightX, size.height),
-                                strokeWidth = strokePx
-                            )
-                            rightX -= stepPx
-                        }
-                        var y = size.height
-                        while (y >= -0.5f) {
-                            drawLine(
-                                color = gridColor.copy(alpha = 0.14f),
-                                start = Offset(0f, y),
-                                end = Offset(size.width, y),
-                                strokeWidth = strokePx
-                            )
-                            y -= stepPx
-                        }
-                    }
+                    drawEditorCenterLine(
+                        gridColor = gridColor,
+                        strokeWidthPx = 1.dp.toPx()
+                    )
                     activeDragPlacement?.let { dragged ->
-                        val bounds = dragged.resolveBoundsPx(
-                            canvasWidthPx = size.width,
-                            canvasHeightPx = size.height,
+                        drawDragGrid(
+                            dragged = dragged,
                             density = density.density,
-                            scaleMultiplier = 1f
-                        )
-                        val cx = bounds.centerX
-                        val cy = bounds.centerY
-                        drawLine(
-                            color = gridColor.copy(alpha = 0.44f),
-                            start = Offset(cx, 0f),
-                            end = Offset(cx, size.height),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                        drawLine(
-                            color = gridColor.copy(alpha = 0.44f),
-                            start = Offset(0f, cy),
-                            end = Offset(size.width, cy),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                        drawCircle(
-                            color = gridColor.copy(alpha = 0.90f),
-                            radius = 4.dp.toPx(),
-                            center = Offset(cx, cy)
+                            scaleMultiplier = 1f,
+                            cursor = dragCursor,
+                            gridColor = gridColor,
+                            strokeWidthPx = 0.8.dp.toPx()
                         )
                     }
                 }
@@ -935,7 +892,7 @@ fun OverlayGridEditorScreen(
                                             style = MaterialTheme.typography.titleSmall
                                         )
                                         Text(
-                                            text = "Snaps to edges and bottom",
+                                            text = "Snaps to edges, corners, and center",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

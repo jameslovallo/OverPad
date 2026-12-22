@@ -10,10 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +69,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -94,6 +90,8 @@ import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
 import com.example.ui.gamepad.ControlDragHelper
 import com.example.ui.gamepad.GamepadControlNode
+import com.example.ui.gamepad.drawDragGrid
+import com.example.ui.gamepad.drawEditorCenterLine
 import com.example.xinput.TouchMouseLookFilter
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -483,19 +481,15 @@ private fun EditorCanvasStage(
 ) {
     var selectedGroup by remember(preset.id) { mutableStateOf<Set<ControlType>>(emptySet()) }
     var marqueeRect by remember { mutableStateOf<Rect?>(null) }
+    var dragCursor by remember { mutableStateOf<Offset?>(null) }
     var groupDragPlacements by remember {
         mutableStateOf<Map<ControlType, ControlPlacement>>(emptyMap())
     }
 
-    Surface(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -532,11 +526,20 @@ private fun EditorCanvasStage(
 
                     val displayPlacement = activeDragPlacement?.takeIf { it.type == selectedControl }
                         ?: selectedPlacement
-                    val sideLabel = if (displayPlacement.anchorRight) "R" else "L"
                     val xDp = (displayPlacement.xSteps * GridSnapper.GRID_STEP_DP).roundToInt()
                     val bottomDp = (displayPlacement.bottomSteps * GridSnapper.GRID_STEP_DP).roundToInt()
+                    val xLabel = when {
+                        displayPlacement.anchorCenterX -> "C $xDp"
+                        displayPlacement.anchorRight -> "R $xDp"
+                        else -> "L $xDp"
+                    }
+                    val yLabel = when {
+                        displayPlacement.anchorCenterY -> "C $bottomDp"
+                        displayPlacement.anchorTop -> "T $bottomDp"
+                        else -> "B $bottomDp"
+                    }
                     Text(
-                        text = "$sideLabel $xDp · B $bottomDp dp",
+                        text = "$xLabel · $yLabel dp",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -593,12 +596,6 @@ private fun EditorCanvasStage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(landscapeAspectRatio)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .border(
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                        RoundedCornerShape(18.dp)
-                    )
             ) {
                 val widthPx = with(density) { maxWidth.toPx() }
                 val heightPx = with(density) { maxHeight.toPx() }
@@ -708,7 +705,6 @@ private fun EditorCanvasStage(
                                 if (draggingGroup) {
                                     groupDragPlacements = groupStarts.associate { it.type to it }
                                 }
-                                latestOnDragPlacementChanged(hit)
 
                                 try {
                                     while (true) {
@@ -751,6 +747,7 @@ private fun EditorCanvasStage(
                                             }
                                             currentPlacements = moved
                                             moved[hit.type]?.let { latestOnDragPlacementChanged(it) }
+                                            dragCursor = change.position
                                             if (draggingGroup) {
                                                 groupDragPlacements = moved
                                             }
@@ -771,6 +768,7 @@ private fun EditorCanvasStage(
                                         latestOnTapControlToInspect(hit.type)
                                     }
                                     groupDragPlacements = emptyMap()
+                                    dragCursor = null
                                     latestOnDragPlacementChanged(null)
                                 }
                             }
@@ -801,66 +799,18 @@ private fun EditorCanvasStage(
                                 strokeWidth = 1.dp.toPx()
                             )
                         }
-                        val stepPx = GridSnapper.GRID_STEP_DP.dp.toPx() * canvasScale
-                        if (stepPx > 0f) {
-                            val lineAlpha = if (preset.controls.isEmpty()) 0f else 0.14f
-                            val strokePx = 0.75.dp.toPx()
-                            var x = 0f
-                            while (x <= size.width / 2f + 0.5f) {
-                                drawLine(
-                                    color = gridColor.copy(alpha = lineAlpha),
-                                    start = Offset(x, 0f),
-                                    end = Offset(x, size.height),
-                                    strokeWidth = strokePx
-                                )
-                                x += stepPx
-                            }
-                            var rightX = size.width
-                            while (rightX >= size.width / 2f - 0.5f) {
-                                drawLine(
-                                    color = gridColor.copy(alpha = lineAlpha),
-                                    start = Offset(rightX, 0f),
-                                    end = Offset(rightX, size.height),
-                                    strokeWidth = strokePx
-                                )
-                                rightX -= stepPx
-                            }
-                            var y = size.height
-                            while (y >= -0.5f) {
-                                drawLine(
-                                    color = gridColor.copy(alpha = lineAlpha),
-                                    start = Offset(0f, y),
-                                    end = Offset(size.width, y),
-                                    strokeWidth = strokePx
-                                )
-                                y -= stepPx
-                            }
-                        }
+                        drawEditorCenterLine(
+                            gridColor = gridColor,
+                            strokeWidthPx = 1.dp.toPx()
+                        )
                         activeDragPlacement?.let { dragged ->
-                            val bounds = dragged.resolveBoundsPx(
-                                canvasWidthPx = size.width,
-                                canvasHeightPx = size.height,
+                            drawDragGrid(
+                                dragged = dragged,
                                 density = density.density,
-                                scaleMultiplier = canvasScale
-                            )
-                            val cx = bounds.centerX
-                            val cy = bounds.centerY
-                            drawLine(
-                                color = gridColor.copy(alpha = 0.42f),
-                                start = Offset(cx, 0f),
-                                end = Offset(cx, size.height),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                            drawLine(
-                                color = gridColor.copy(alpha = 0.42f),
-                                start = Offset(0f, cy),
-                                end = Offset(size.width, cy),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                            drawCircle(
-                                color = gridColor.copy(alpha = 0.85f),
-                                radius = 3.5.dp.toPx(),
-                                center = Offset(cx, cy)
+                                scaleMultiplier = canvasScale,
+                                cursor = dragCursor,
+                                gridColor = gridColor,
+                                strokeWidthPx = 0.8.dp.toPx()
                             )
                         }
                     }
