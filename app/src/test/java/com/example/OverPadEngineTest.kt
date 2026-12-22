@@ -4,7 +4,10 @@ import android.view.KeyEvent
 import com.example.data.ProfileBackupCodec
 import com.example.model.AppPresetBinding
 import com.example.model.ButtonShape
+import com.example.model.ControlEdgeFlush
 import com.example.model.ControlIcon
+import com.example.model.ControllerPreset
+import com.example.model.ControllerTheme
 import com.example.model.controlIconPair
 import com.example.model.toggleControlIconSelection
 import com.example.model.ControlPlacement
@@ -29,12 +32,18 @@ class OverPadEngineTest {
     @Test
     fun defaultPresets_includeFpsAndSelectiveVisibility() {
         assertEquals(
-            listOf(DefaultPresets.ID_FPS_PRO, DefaultPresets.ID_CONSOLE_FULL),
+            listOf(
+                DefaultPresets.ID_FPS_PRO,
+                DefaultPresets.ID_CONSOLE_FULL,
+                DefaultPresets.ID_PLAYSTATION,
+                DefaultPresets.ID_SWITCH
+            ),
             DefaultPresets.all.map { it.id }
         )
 
         val fps = DefaultPresets.fpsPro()
         assertEquals("FPS", fps.name)
+        assertEquals(ControllerTheme.XBOX, fps.theme)
         assertEquals("", fps.description)
         assertTrue(fps.leftMoveZoneEnabled)
         assertTrue(fps.fpsRightZoneEnabled)
@@ -56,12 +65,30 @@ class OverPadEngineTest {
         assertTrue(fps.placementFor(ControlType.BUTTON_L3).toggleable)
 
         val xbox = DefaultPresets.consoleFull()
-        assertEquals("XBOX", xbox.name)
+        assertEquals("Xbox", xbox.name)
         assertEquals("", xbox.description)
+        assertEquals(ControllerTheme.XBOX, xbox.theme)
         assertEquals(4.0f, xbox.fpsLookSensitivity, 0.001f)
         xbox.controls.forEach { placement ->
             assertTrue(placement.visible)
             assertEquals(1.0f, placement.scale, 0.0001f)
+        }
+
+        val playstation = DefaultPresets.playstationGeneric()
+        assertEquals("PlayStation", playstation.name)
+        assertEquals(ControllerTheme.PLAYSTATION, playstation.theme)
+        assertEquals(16, playstation.controls.size)
+
+        val switch = DefaultPresets.switchGeneric()
+        assertEquals("Switch", switch.name)
+        assertEquals(ControllerTheme.SWITCH, switch.theme)
+        assertEquals(16, switch.controls.size)
+        listOf(xbox, playstation, switch).forEach { preset ->
+            assertEquals(
+                ControlType.entries.toSet(),
+                preset.controls.map { it.type }.toSet()
+            )
+            preset.controls.forEach { placement -> assertTrue(placement.visible) }
         }
 
         DefaultPresets.all.forEach { preset ->
@@ -709,6 +736,136 @@ class OverPadEngineTest {
             densityPx = 2.0f
         )
         assertEquals(ControlType.LEFT_STICK, hitStick?.type)
+    }
+
+    @Test
+    fun controlEdgeFlush_squaresCornersOnDockedEdges() {
+        val corner = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorRight = false,
+            xSteps = 0,
+            bottomSteps = 0
+        )
+        val bounds = corner.resolveBoundsPx(1000f, 500f, 2f)
+        val flush = ControlEdgeFlush.fromBounds(bounds, 1000f, 500f)
+        assertTrue(flush.left)
+        assertTrue(flush.bottom)
+        assertFalse(flush.right)
+        assertFalse(flush.top)
+
+        val radii = com.example.ui.gamepad.controlCornerRadii(
+            bounds.width.toFloat(),
+            bounds.height.toFloat(),
+            ButtonShape.CIRCLE,
+            flush
+        )
+        assertEquals(0f, radii[0], 0.001f)
+        assertEquals(0f, radii[2], 0.001f)
+        assertEquals(0f, radii[3], 0.001f)
+        assertTrue(radii[1] > 0f)
+
+        val freeRadii = com.example.ui.gamepad.controlCornerRadii(
+            200f, 200f, ButtonShape.CIRCLE, ControlEdgeFlush.NONE
+        )
+        freeRadii.forEach { radius -> assertEquals(100f, radius, 0.001f) }
+
+        val rightAnchored = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorRight = true,
+            xSteps = 0,
+            bottomSteps = 10
+        )
+        val rightFlush = ControlEdgeFlush.fromBounds(
+            rightAnchored.resolveBoundsPx(1000f, 500f, 2f), 1000f, 500f
+        )
+        assertTrue(rightFlush.right)
+        assertFalse(rightFlush.left)
+        assertFalse(rightFlush.bottom)
+    }
+
+    @Test
+    fun marqueeAndGroupDrag_selectAndMoveTemporaryGroup() {
+        val preset = ControllerPreset(
+            id = "group-test",
+            name = "Group Test",
+            description = "",
+            category = PresetCategory.CUSTOM,
+            isBuiltIn = false,
+            controls = listOf(
+                ControlPlacement(
+                    type = ControlType.BUTTON_A,
+                    anchorRight = false,
+                    xSteps = 10,
+                    bottomSteps = 10,
+                    visible = true
+                ),
+                ControlPlacement(
+                    type = ControlType.BUTTON_B,
+                    anchorRight = false,
+                    xSteps = 35,
+                    bottomSteps = 10,
+                    visible = true
+                ),
+                ControlPlacement(
+                    type = ControlType.BUTTON_X,
+                    anchorRight = true,
+                    xSteps = 5,
+                    bottomSteps = 60,
+                    visible = true
+                )
+            )
+        )
+        // Density 2 -> 8px step, 200px control. A: 80..280 x 720..920, B: 280..480 x 720..920.
+        val marquee = com.example.ui.gamepad.ControlDragHelper.SelectionRect.fromPoints(
+            60f, 700f, 300f, 950f
+        )
+        val hits = com.example.ui.gamepad.ControlDragHelper.marqueeHitControls(
+            rect = marquee,
+            controls = preset.controls,
+            canvasWidthPx = 1000f,
+            canvasHeightPx = 1000f,
+            densityPx = 2f
+        )
+        assertEquals(
+            setOf(ControlType.BUTTON_A, ControlType.BUTTON_B),
+            hits.map { it.type }.toSet()
+        )
+
+        val emptyHits = com.example.ui.gamepad.ControlDragHelper.marqueeHitControls(
+            rect = com.example.ui.gamepad.ControlDragHelper.SelectionRect.fromPoints(
+                600f, 100f, 650f, 150f
+            ),
+            controls = preset.controls,
+            canvasWidthPx = 1000f,
+            canvasHeightPx = 1000f,
+            densityPx = 2f
+        )
+        assertTrue(emptyHits.isEmpty())
+
+        val moved = com.example.ui.gamepad.ControlDragHelper.computeGroupDraggedPlacements(
+            starts = hits,
+            leaderType = ControlType.BUTTON_A,
+            totalDeltaXPx = 80f,
+            totalDeltaYPx = -40f,
+            canvasWidthPx = 1000f,
+            canvasHeightPx = 1000f,
+            densityPx = 2f
+        )
+        val movedA = moved[ControlType.BUTTON_A]!!
+        val movedB = moved[ControlType.BUTTON_B]!!
+        assertEquals(20, movedA.xSteps)
+        assertEquals(15, movedA.bottomSteps)
+        assertEquals(45, movedB.xSteps)
+        assertEquals(15, movedB.bottomSteps)
+
+        val aBefore = hits.first { it.type == ControlType.BUTTON_A }.resolveBoundsPx(1000f, 1000f, 2f)
+        val aAfter = movedA.resolveBoundsPx(1000f, 1000f, 2f)
+        val bBefore = hits.first { it.type == ControlType.BUTTON_B }.resolveBoundsPx(1000f, 1000f, 2f)
+        val bAfter = movedB.resolveBoundsPx(1000f, 1000f, 2f)
+        assertEquals(80, aAfter.left - aBefore.left)
+        assertEquals(-40, aAfter.top - aBefore.top)
+        assertEquals(aAfter.left - aBefore.left, bAfter.left - bBefore.left)
+        assertEquals(aAfter.top - aBefore.top, bAfter.top - bBefore.top)
     }
 
     @Test

@@ -51,10 +51,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ButtonShape
+import com.example.model.ControlEdgeFlush
 import com.example.model.ControlIcon
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
+import com.example.model.ControllerTheme
 import com.example.model.controlIconPair
 import com.example.model.PresetCategory
 import com.example.ui.theme.ElectricCyan
@@ -62,11 +64,6 @@ import com.example.ui.theme.GamepadButtonFontFamily
 import com.example.ui.theme.SlateSurfaceElevated
 import com.example.ui.theme.TacticalEmerald
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TriggerAmber
-import com.example.ui.theme.XboxAmber
-import com.example.ui.theme.XboxBlue
-import com.example.ui.theme.XboxGreen
-import com.example.ui.theme.XboxRed
 import com.example.xinput.DPadDirectionState
 import com.example.xinput.TouchMouseLookFilter
 import com.example.xinput.XInputControllerEngine
@@ -105,10 +102,12 @@ fun GamepadControlNode(
     hapticsEnabled: Boolean = true,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
     renderScale: Float = 1f,
+    flushEdges: ControlEdgeFlush = ControlEdgeFlush.NONE,
     onSettingsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val type = placement.type
+    val theme = preset.theme
     val adsTargetNeedsDrag = placement.adsButton.let { target ->
         target == ControlType.LEFT_STICK ||
             target == ControlType.RIGHT_STICK ||
@@ -117,7 +116,6 @@ fun GamepadControlNode(
     val widthDp = (placement.effectiveWidthDp() * renderScale).dp
     val heightDp = (placement.effectiveHeightDp() * renderScale).dp
     val resolvedShape = placement.resolvedShape()
-    val composeShape = resolvedShape.toComposeShape()
     val isToggleable = placement.toggleable && type.supportsToggle
     val view = LocalView.current
 
@@ -136,7 +134,11 @@ fun GamepadControlNode(
         }
     }
 
-    val selectionShape = if (type.supportsShape) composeShape else RoundedCornerShape(14.dp)
+    val selectionShape: Shape = if (type.supportsShape) {
+        DockedControlShape(resolvedShape, flushEdges)
+    } else {
+        RoundedCornerShape(14.dp)
+    }
     val selectionModifier = if (isSelectedInEditor) {
         Modifier.border(2.dp, ElectricCyan, selectionShape)
     } else {
@@ -160,6 +162,10 @@ fun GamepadControlNode(
                     scale = placement.scale * renderScale,
                     interactive = interactive,
                     invertY = (type == ControlType.RIGHT_STICK && preset.invertRightY),
+                    accent = theme.stickAccent(
+                        isLeft = type == ControlType.LEFT_STICK,
+                        mouseLookMode = isFpsRightMouse
+                    ),
                     mouseLookMode = isFpsRightMouse,
                     sensitivity = preset.fpsLookSensitivity,
                     antiDeadzone = antiDeadzone,
@@ -177,7 +183,9 @@ fun GamepadControlNode(
 
             ControlType.DPAD -> {
                 DPadWidget(
-                    shape = composeShape,
+                    baseShape = resolvedShape,
+                    flushEdges = flushEdges,
+                    accent = theme.buttonAccent(ControlType.DPAD),
                     interactive = interactive,
                     upIcons = controlIconPair(placement.dpadUpIcon, placement.dpadUpIcon2),
                     downIcons = controlIconPair(placement.dpadDownIcon, placement.dpadDownIcon2),
@@ -191,7 +199,9 @@ fun GamepadControlNode(
             ControlType.TRIGGER_LT, ControlType.TRIGGER_RT -> {
                 TriggerDragAimWidget(
                     controlType = type,
-                    shape = composeShape,
+                    baseShape = resolvedShape,
+                    flushEdges = flushEdges,
+                    theme = theme,
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     preset = preset,
@@ -210,7 +220,9 @@ fun GamepadControlNode(
             ControlType.BUTTON_A, ControlType.BUTTON_B, ControlType.BUTTON_X, ControlType.BUTTON_Y -> {
                 FaceButtonWidget(
                     controlType = type,
-                    shape = composeShape,
+                    baseShape = resolvedShape,
+                    flushEdges = flushEdges,
+                    theme = theme,
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
@@ -225,7 +237,8 @@ fun GamepadControlNode(
 
             ControlType.SETTINGS -> {
                 SettingsOverlayButton(
-                    shape = composeShape,
+                    baseShape = resolvedShape,
+                    flushEdges = flushEdges,
                     interactive = interactive,
                     horizontalIcons = resolvedShape == ButtonShape.PILL,
                     icons = controlIconPair(placement.icon, placement.icon2, placement.icon3, placement.icon4),
@@ -239,7 +252,9 @@ fun GamepadControlNode(
             else -> {
                 CapsuleGamepadButton(
                     controlType = type,
-                    shape = composeShape,
+                    baseShape = resolvedShape,
+                    flushEdges = flushEdges,
+                    theme = theme,
                     toggleable = isToggleable,
                     engineActive = engineActive,
                     interactive = interactive,
@@ -261,6 +276,7 @@ private fun ThumbstickWidget(
     scale: Float,
     interactive: Boolean,
     invertY: Boolean,
+    accent: Color,
     mouseLookMode: Boolean = false,
     sensitivity: Float = TouchMouseLookFilter.DEFAULT_SENSITIVITY,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
@@ -284,12 +300,6 @@ private fun ThumbstickWidget(
         onDispose {
             mouseFilter.reset()
         }
-    }
-
-    val accent = when {
-        isLeft -> ElectricCyan
-        mouseLookMode -> ElectricCyan
-        else -> TacticalEmerald
     }
 
     val touchMod = if (interactive) {
@@ -496,7 +506,9 @@ private fun ThumbstickWidget(
 
 @Composable
 private fun DPadWidget(
-    shape: Shape,
+    baseShape: ButtonShape,
+    flushEdges: ControlEdgeFlush,
+    accent: Color,
     interactive: Boolean,
     upIcons: List<ControlIcon> = emptyList(),
     downIcons: List<ControlIcon> = emptyList(),
@@ -641,15 +653,13 @@ private fun DPadWidget(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .clip(shape)
-            .background(
-                if (isLit) Color(0xFF142138).copy(alpha = 0.90f)
-                else Color(0xFF0E1525).copy(alpha = 0.85f)
-            )
-            .border(
-                width = (if (isLit) 2.0f else 1.5f).dp,
-                color = if (isLit) ElectricCyan.copy(alpha = 0.78f) else Color(0xFF3A4A66),
-                shape = shape
+            .controlSurface(
+                backgroundColor = if (isLit) Color(0xFF142138).copy(alpha = 0.90f)
+                else Color(0xFF0E1525).copy(alpha = 0.85f),
+                borderWidth = (if (isLit) 2.0f else 1.5f).dp,
+                borderColor = if (isLit) accent.copy(alpha = 0.78f) else Color(0xFF3A4A66),
+                baseShape = baseShape,
+                flushEdges = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -676,14 +686,14 @@ private fun DPadWidget(
                 wing2: Offset,
                 lit: Boolean
             ) {
-                val arrowColor = if (lit) ElectricCyan else Color(0xFFCBD5E1)
+                val arrowColor = if (lit) accent else Color(0xFFCBD5E1)
                 if (lit) {
                     val haloCenter = Offset(
                         stemStart.x + (tip.x - stemStart.x) * 0.80f,
                         stemStart.y + (tip.y - stemStart.y) * 0.80f
                     )
                     drawCircle(
-                        color = ElectricCyan.copy(alpha = 0.24f),
+                        color = accent.copy(alpha = 0.24f),
                         radius = haloRadius,
                         center = haloCenter
                     )
@@ -778,7 +788,7 @@ private fun DPadWidget(
                 )
                 if (hypot(flickOffset.x, flickOffset.y) > 0.05f) {
                     drawLine(
-                        color = ElectricCyan.copy(alpha = 0.6f),
+                        color = accent.copy(alpha = 0.6f),
                         start = Offset(cx, cy),
                         end = puckCenter,
                         strokeWidth = 2.dp.toPx(),
@@ -786,7 +796,7 @@ private fun DPadWidget(
                     )
                 }
                 drawCircle(
-                    color = ElectricCyan.copy(alpha = if (dpadState != DPadDirectionState()) 0.78f else 0.40f),
+                    color = accent.copy(alpha = if (dpadState != DPadDirectionState()) 0.78f else 0.40f),
                     radius = puckRadius,
                     center = puckCenter
                 )
@@ -796,7 +806,7 @@ private fun DPadWidget(
         if (upIcons.isNotEmpty()) {
             ControlIconPairGlyph(
                 icons = upIcons,
-                tint = if (dpadState.up) ElectricCyan else Color(0xFFCBD5E1),
+                tint = if (dpadState.up) accent else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -806,7 +816,7 @@ private fun DPadWidget(
         if (downIcons.isNotEmpty()) {
             ControlIconPairGlyph(
                 icons = downIcons,
-                tint = if (dpadState.down) ElectricCyan else Color(0xFFCBD5E1),
+                tint = if (dpadState.down) accent else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -816,7 +826,7 @@ private fun DPadWidget(
         if (leftIcons.isNotEmpty()) {
             ControlIconPairGlyph(
                 icons = leftIcons,
-                tint = if (dpadState.left) ElectricCyan else Color(0xFFCBD5E1),
+                tint = if (dpadState.left) accent else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -826,7 +836,7 @@ private fun DPadWidget(
         if (rightIcons.isNotEmpty()) {
             ControlIconPairGlyph(
                 icons = rightIcons,
-                tint = if (dpadState.right) ElectricCyan else Color(0xFFCBD5E1),
+                tint = if (dpadState.right) accent else Color(0xFFCBD5E1),
                 size = dpadIconSize,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -839,7 +849,9 @@ private fun DPadWidget(
 @Composable
 private fun TriggerDragAimWidget(
     controlType: ControlType,
-    shape: Shape,
+    baseShape: ButtonShape,
+    flushEdges: ControlEdgeFlush,
+    theme: ControllerTheme,
     toggleable: Boolean,
     engineActive: Boolean?,
     preset: ControllerPreset,
@@ -859,8 +871,7 @@ private fun TriggerDragAimWidget(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val swipeFilter = remember { TouchMouseLookFilter() }
-    val isRt = controlType == ControlType.TRIGGER_RT
-    val activeColor = if (isRt) XboxRed else TriggerAmber
+    val activeColor = theme.buttonAccent(controlType)
 
     val currentSensitivity by rememberUpdatedState(preset.fpsLookSensitivity)
     val currentInvertY by rememberUpdatedState(preset.invertRightY)
@@ -1001,15 +1012,13 @@ private fun TriggerDragAimWidget(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .clip(shape)
-            .background(
-                if (effectivePressed) activeColor.copy(alpha = 0.34f)
-                else SlateSurfaceElevated.copy(alpha = 0.90f)
-            )
-            .border(
-                width = if (effectivePressed) 2.dp else 1.5.dp,
-                color = if (effectivePressed) activeColor else Color(0xFF475569),
-                shape = shape
+            .controlSurface(
+                backgroundColor = if (effectivePressed) activeColor.copy(alpha = 0.34f)
+                else SlateSurfaceElevated.copy(alpha = 0.90f),
+                borderWidth = if (effectivePressed) 2.dp else 1.5.dp,
+                borderColor = if (effectivePressed) activeColor else Color(0xFF475569),
+                baseShape = baseShape,
+                flushEdges = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -1040,8 +1049,9 @@ private fun TriggerDragAimWidget(
                 horizontal = horizontalIcons
             )
         } else {
-            GamepadControlIcon(
+            GamepadControlGlyph(
                 controlType = controlType,
+                theme = theme,
                 tint = iconTint,
                 size = iconSizeDp
             )
@@ -1062,7 +1072,9 @@ private fun TriggerDragAimWidget(
 @Composable
 private fun FaceButtonWidget(
     controlType: ControlType,
-    shape: Shape,
+    baseShape: ButtonShape,
+    flushEdges: ControlEdgeFlush,
+    theme: ControllerTheme,
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
@@ -1073,13 +1085,7 @@ private fun FaceButtonWidget(
 ) {
     var pressed by remember(controlType, toggleable) { mutableStateOf(false) }
 
-    val accentColor = when (controlType) {
-        ControlType.BUTTON_A -> XboxGreen
-        ControlType.BUTTON_B -> XboxRed
-        ControlType.BUTTON_X -> XboxBlue
-        ControlType.BUTTON_Y -> XboxAmber
-        else -> ElectricCyan
-    }
+    val accentColor = theme.buttonAccent(controlType)
 
     val currentToggleable by rememberUpdatedState(toggleable)
     val currentOnUpdate by rememberUpdatedState(onUpdate)
@@ -1160,15 +1166,13 @@ private fun FaceButtonWidget(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .clip(shape)
-            .background(
-                if (effectivePressed) accentColor.copy(alpha = 0.45f)
-                else Color(0xFF141C2B).copy(alpha = 0.92f)
-            )
-            .border(
-                width = (if (effectivePressed) 2.5f else 1.8f).dp,
-                color = if (effectivePressed) accentColor else accentColor.copy(alpha = 0.78f),
-                shape = shape
+            .controlSurface(
+                backgroundColor = if (effectivePressed) accentColor.copy(alpha = 0.45f)
+                else Color(0xFF141C2B).copy(alpha = 0.92f),
+                borderWidth = (if (effectivePressed) 2.5f else 1.8f).dp,
+                borderColor = if (effectivePressed) accentColor else accentColor.copy(alpha = 0.78f),
+                baseShape = baseShape,
+                flushEdges = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -1184,12 +1188,11 @@ private fun FaceButtonWidget(
                 horizontal = horizontalIcons
             )
         } else {
-            Text(
-                text = controlType.shortLabel,
-                fontFamily = GamepadButtonFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = (minDim.value * 0.34f).sp,
-                color = labelColor
+            FaceButtonGlyph(
+                controlType = controlType,
+                theme = theme,
+                tint = labelColor,
+                sizeDp = minDim.value
             )
         }
         if (toggleable) {
@@ -1208,7 +1211,9 @@ private fun FaceButtonWidget(
 @Composable
 private fun CapsuleGamepadButton(
     controlType: ControlType,
-    shape: Shape,
+    baseShape: ButtonShape,
+    flushEdges: ControlEdgeFlush,
+    theme: ControllerTheme,
     toggleable: Boolean,
     engineActive: Boolean?,
     interactive: Boolean,
@@ -1218,6 +1223,7 @@ private fun CapsuleGamepadButton(
     onTouchDown: () -> Unit
 ) {
     var pressed by remember(controlType, toggleable) { mutableStateOf(false) }
+    val accentColor = theme.buttonAccent(controlType)
 
     val currentToggleable by rememberUpdatedState(toggleable)
     val currentOnUpdate by rememberUpdatedState(onUpdate)
@@ -1299,15 +1305,13 @@ private fun CapsuleGamepadButton(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .clip(shape)
-            .background(
-                if (effectivePressed) ElectricCyan.copy(alpha = 0.35f)
-                else SlateSurfaceElevated.copy(alpha = 0.92f)
-            )
-            .border(
-                width = (if (effectivePressed) 2f else 1.4f).dp,
-                color = if (effectivePressed) ElectricCyan else Color(0xFF475569),
-                shape = shape
+            .controlSurface(
+                backgroundColor = if (effectivePressed) accentColor.copy(alpha = 0.35f)
+                else SlateSurfaceElevated.copy(alpha = 0.92f),
+                borderWidth = (if (effectivePressed) 2f else 1.4f).dp,
+                borderColor = if (effectivePressed) accentColor else Color(0xFF475569),
+                baseShape = baseShape,
+                flushEdges = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -1321,8 +1325,9 @@ private fun CapsuleGamepadButton(
                 heightDp = maxHeight.value,
                 horizontal = horizontalIcons
             )
-            controlType.hasCustomIcon() -> GamepadControlIcon(
+            controlType.hasCustomIcon() -> GamepadControlGlyph(
                 controlType = controlType,
+                theme = theme,
                 tint = contentTint,
                 size = buttonIconSizeDp(maxWidth.value, maxHeight.value).dp
             )
@@ -1337,7 +1342,7 @@ private fun CapsuleGamepadButton(
         if (toggleable) {
             ToggleLatchIndicator(
                 latched = effectivePressed,
-                activeColor = ElectricCyan,
+                activeColor = accentColor,
                 dotSize = (minDim * 0.12f).coerceIn(4.dp, 6.dp),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1379,7 +1384,8 @@ private fun ToggleLatchIndicator(
 
 @Composable
 private fun SettingsOverlayButton(
-    shape: Shape,
+    baseShape: ButtonShape,
+    flushEdges: ControlEdgeFlush,
     interactive: Boolean,
     horizontalIcons: Boolean = false,
     icons: List<ControlIcon> = emptyList(),
@@ -1422,15 +1428,13 @@ private fun SettingsOverlayButton(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .clip(shape)
-            .background(
-                if (pressed) ElectricCyan.copy(alpha = 0.35f)
-                else SlateSurfaceElevated.copy(alpha = 0.92f)
-            )
-            .border(
-                width = (if (pressed) 2f else 1.4f).dp,
-                color = if (pressed) ElectricCyan else Color(0xFF475569),
-                shape = shape
+            .controlSurface(
+                backgroundColor = if (pressed) ElectricCyan.copy(alpha = 0.35f)
+                else SlateSurfaceElevated.copy(alpha = 0.92f),
+                borderWidth = (if (pressed) 2f else 1.4f).dp,
+                borderColor = if (pressed) ElectricCyan else Color(0xFF475569),
+                baseShape = baseShape,
+                flushEdges = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center

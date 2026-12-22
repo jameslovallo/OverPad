@@ -84,6 +84,106 @@ object ControlDragHelper {
         return bestCandidate
     }
 
+    /** Axis-aligned rectangle described by two drag points. */
+    data class SelectionRect(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float
+    ) {
+        companion object {
+            fun fromPoints(x1: Float, y1: Float, x2: Float, y2: Float): SelectionRect =
+                SelectionRect(
+                    left = minOf(x1, x2),
+                    top = minOf(y1, y2),
+                    right = maxOf(x1, x2),
+                    bottom = maxOf(y1, y2)
+                )
+        }
+    }
+
+    /** Returns visible controls whose bounds overlap the marquee rectangle. */
+    fun marqueeHitControls(
+        rect: SelectionRect,
+        controls: List<ControlPlacement>,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float,
+        effectiveScaleMultiplier: Float = 1f,
+        densityPx: Float
+    ): List<ControlPlacement> {
+        if (canvasWidthPx <= 0f || canvasHeightPx <= 0f || densityPx <= 0f) return emptyList()
+        if (rect.right <= rect.left || rect.bottom <= rect.top) return emptyList()
+        return controls.filter { placement ->
+            if (!placement.visible) return@filter false
+            val bounds = placement.resolveBoundsPx(
+                canvasWidthPx = canvasWidthPx,
+                canvasHeightPx = canvasHeightPx,
+                density = densityPx,
+                scaleMultiplier = effectiveScaleMultiplier
+            )
+            bounds.left < rect.right &&
+                bounds.left + bounds.width > rect.left &&
+                bounds.top < rect.bottom &&
+                bounds.top + bounds.height > rect.top
+        }
+    }
+
+    /**
+     * Moves a whole temporary group by the same grid-snapped pixel delta as its dragged
+     * leader. Each member keeps its spacing and is still clamped to the canvas.
+     */
+    fun computeGroupDraggedPlacements(
+        starts: List<ControlPlacement>,
+        leaderType: ControlType,
+        totalDeltaXPx: Float,
+        totalDeltaYPx: Float,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float,
+        densityPx: Float,
+        effectiveScaleMultiplier: Float = 1f
+    ): Map<ControlType, ControlPlacement> {
+        val leaderStart = starts.firstOrNull { it.type == leaderType } ?: return emptyMap()
+        val leaderSnapped = computeDraggedPlacement(
+            start = leaderStart,
+            totalDeltaXPx = totalDeltaXPx,
+            totalDeltaYPx = totalDeltaYPx,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            densityPx = densityPx,
+            effectiveScaleMultiplier = effectiveScaleMultiplier
+        )
+        val leaderStartBounds = leaderStart.resolveBoundsPx(
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = densityPx,
+            scaleMultiplier = effectiveScaleMultiplier
+        )
+        val leaderNewBounds = leaderSnapped.resolveBoundsPx(
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = densityPx,
+            scaleMultiplier = effectiveScaleMultiplier
+        )
+        val appliedDx = (leaderNewBounds.left - leaderStartBounds.left).toFloat()
+        val appliedDy = (leaderNewBounds.top - leaderStartBounds.top).toFloat()
+        val result = LinkedHashMap<ControlType, ControlPlacement>()
+        result[leaderType] = leaderSnapped
+        starts.forEach { placement ->
+            if (placement.type != leaderType) {
+                result[placement.type] = computeDraggedPlacement(
+                    start = placement,
+                    totalDeltaXPx = appliedDx,
+                    totalDeltaYPx = appliedDy,
+                    canvasWidthPx = canvasWidthPx,
+                    canvasHeightPx = canvasHeightPx,
+                    densityPx = densityPx,
+                    effectiveScaleMultiplier = effectiveScaleMultiplier
+                )
+            }
+        }
+        return result
+    }
+
     /**
      * Moves a placement by a pointer delta, snaps its edges to grid steps, and anchors it to
      * the bottom of the canvas and to the closest horizontal edge.

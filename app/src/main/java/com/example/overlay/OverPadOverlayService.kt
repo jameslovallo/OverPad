@@ -24,6 +24,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.view.ViewCompat
 import com.example.MainActivity
 import com.example.OverPadApplication
+import com.example.model.ControlEdgeFlush
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
@@ -529,6 +530,7 @@ class OverPadOverlayService : Service() {
         )
         val widthPx = bounds.width.coerceAtLeast(1)
         val heightPx = bounds.height.coerceAtLeast(1)
+        val flushEdges = ControlEdgeFlush.fromBounds(bounds, screenW.toFloat(), screenH.toFloat())
 
         val params = createOverlayLayoutParams(
             width = widthPx,
@@ -550,6 +552,7 @@ class OverPadOverlayService : Service() {
                         hapticsEnabled = settings?.hapticFeedbackEnabled ?: true,
                         antiDeadzone = settings?.fpsAntiDeadzone
                             ?: com.example.xinput.TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+                        flushEdges = flushEdges,
                         onSettingsClick = if (placement.type == ControlType.SETTINGS) {
                             {
                                 app.xInputEngine.resetAll()

@@ -70,6 +70,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.model.ControlEdgeFlush
 import com.example.model.ControlType
 import com.example.model.GridSnapper
 import com.example.overlay.OverPadOverlayService
@@ -498,6 +499,7 @@ private fun SplitViewOverlaySurface(
                                     hapticsEnabled = userSettings.hapticFeedbackEnabled,
                                     antiDeadzone = userSettings.fpsAntiDeadzone,
                                     renderScale = canvasScale,
+                                    flushEdges = ControlEdgeFlush.fromBounds(bounds, widthPx, heightPx),
                                     onSettingsClick = if (placement.type == ControlType.SETTINGS) {
                                         { viewModel.openOverlaySettings() }
                                     } else null

@@ -23,6 +23,42 @@ data class ControlPixelBounds(
     val centerY: Float get() = top + height / 2f
 }
 
+/** Which sides of a control sit flush against the screen edge. */
+data class ControlEdgeFlush(
+    val left: Boolean = false,
+    val right: Boolean = false,
+    val top: Boolean = false,
+    val bottom: Boolean = false
+) {
+    val any: Boolean get() = left || right || top || bottom
+
+    companion object {
+        val NONE = ControlEdgeFlush()
+
+        fun fromBounds(
+            bounds: ControlPixelBounds,
+            canvasWidthPx: Float,
+            canvasHeightPx: Float,
+            tolerancePx: Float = 1f
+        ): ControlEdgeFlush {
+            if (
+                canvasWidthPx <= 0f ||
+                canvasHeightPx <= 0f ||
+                bounds.width <= 0 ||
+                bounds.height <= 0
+            ) {
+                return NONE
+            }
+            return ControlEdgeFlush(
+                left = bounds.left <= tolerancePx,
+                right = bounds.left + bounds.width >= canvasWidthPx - tolerancePx,
+                top = bounds.top <= tolerancePx,
+                bottom = bounds.top + bounds.height >= canvasHeightPx - tolerancePx
+            )
+        }
+    }
+}
+
 @JsonClass(generateAdapter = true)
 data class ControlPlacement(
     val type: ControlType,
@@ -130,6 +166,7 @@ data class ControllerPreset(
     val category: PresetCategory,
     val isBuiltIn: Boolean,
     val opacity: Float = 0.78f,
+    val theme: ControllerTheme = ControllerTheme.XBOX,
     val leftTouchSplit: Float = GridSnapper.DEFAULT_TOUCH_SPLIT,
     val leftMoveZoneEnabled: Boolean = false,
     val fpsRightZoneEnabled: Boolean = false,

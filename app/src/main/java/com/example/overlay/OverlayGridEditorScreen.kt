@@ -67,9 +67,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.model.ButtonShape
+import com.example.model.ControlEdgeFlush
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
@@ -116,6 +120,11 @@ fun OverlayGridEditorScreen(
         var toolbarDockedBottom by rememberSaveable { mutableStateOf(false) }
         var activeTab by rememberSaveable { mutableStateOf(OverlayEditorTab.CONTROL) }
         var showHiddenTray by rememberSaveable { mutableStateOf(false) }
+        var selectedGroup by remember(preset.id) { mutableStateOf<Set<ControlType>>(emptySet()) }
+        var marqueeRect by remember { mutableStateOf<Rect?>(null) }
+        var groupDragPlacements by remember {
+            mutableStateOf<Map<ControlType, ControlPlacement>>(emptyMap())
+        }
 
         val selectedPlacement = preset.placementFor(selectedType)
         val hiddenControls = remember(preset) {
@@ -141,6 +150,7 @@ fun OverlayGridEditorScreen(
             val latestWidthPx by rememberUpdatedState(widthPx)
             val latestHeightPx by rememberUpdatedState(heightPx)
             val latestOnUpdatePreset by rememberUpdatedState(onUpdatePreset)
+            val latestSelectedGroup by rememberUpdatedState(selectedGroup)
 
             Box(
                 modifier = Modifier
@@ -148,6 +158,7 @@ fun OverlayGridEditorScreen(
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = true)
+                            val touchSlopPx = viewConfiguration.touchSlop
                             val hit = ControlDragHelper.findHitControl(
                                 touchX = down.position.x,
                                 touchY = down.position.y,
@@ -157,18 +168,84 @@ fun OverlayGridEditorScreen(
                                 canvasHeightPx = latestHeightPx,
                                 effectiveScaleMultiplier = 1f,
                                 densityPx = density.density
-                            ) ?: return@awaitEachGesture
+                            )
+
+                            if (hit == null) {
+                                // Drag on empty space draws a marquee for a temporary group.
+                                val origin = down.position
+                                var hasCrossedSlop = false
+                                var selectionRect: ControlDragHelper.SelectionRect? = null
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        if (change == null || !change.pressed) {
+                                            change?.consume()
+                                            break
+                                        }
+                                        change.consume()
+                                        val totalDelta = change.position - origin
+                                        if (!hasCrossedSlop &&
+                                            hypot(totalDelta.x, totalDelta.y) >= touchSlopPx
+                                        ) {
+                                            hasCrossedSlop = true
+                                        }
+                                        if (hasCrossedSlop) {
+                                            val rect = ControlDragHelper.SelectionRect.fromPoints(
+                                                origin.x,
+                                                origin.y,
+                                                change.position.x,
+                                                change.position.y
+                                            )
+                                            selectionRect = rect
+                                            marqueeRect = Rect(rect.left, rect.top, rect.right, rect.bottom)
+                                        }
+                                    }
+                                } finally {
+                                    val finalRect = selectionRect
+                                    if (hasCrossedSlop && finalRect != null) {
+                                        val hits = ControlDragHelper.marqueeHitControls(
+                                            rect = finalRect,
+                                            controls = latestPreset.controls,
+                                            canvasWidthPx = latestWidthPx,
+                                            canvasHeightPx = latestHeightPx,
+                                            effectiveScaleMultiplier = 1f,
+                                            densityPx = density.density
+                                        )
+                                        selectedGroup = hits.map { it.type }.toSet()
+                                    } else {
+                                        selectedGroup = emptySet()
+                                    }
+                                    marqueeRect = null
+                                }
+                                return@awaitEachGesture
+                            }
 
                             down.consume()
                             selectedType = hit.type
 
-                            val startPlacement = hit
+                            val groupAtStart = latestSelectedGroup
+                            val draggingGroup = hit.type in groupAtStart
+                            if (!draggingGroup) {
+                                selectedGroup = emptySet()
+                            }
+                            val groupStarts = if (draggingGroup) {
+                                latestPreset.controls.filter {
+                                    it.type in groupAtStart && it.visible
+                                }
+                            } else {
+                                emptyList()
+                            }
+
                             var hasCrossedSlop = false
                             var releasedCleanly = false
-                            var lastCommitted = startPlacement
-                            var currentPlacement = startPlacement
-                            activeDragPlacement = startPlacement
-                            val touchSlopPx = viewConfiguration.touchSlop
+                            var lastCommitted: Map<ControlType, ControlPlacement>? = null
+                            var currentPlacements: Map<ControlType, ControlPlacement> =
+                                mapOf(hit.type to hit)
+                            if (draggingGroup) {
+                                groupDragPlacements = groupStarts.associate { it.type to it }
+                            }
+                            activeDragPlacement = hit
 
                             try {
                                 while (true) {
@@ -185,29 +262,52 @@ fun OverlayGridEditorScreen(
                                         hasCrossedSlop = true
                                     }
                                     if (hasCrossedSlop) {
-                                        val snapped = ControlDragHelper.computeDraggedPlacement(
-                                            start = startPlacement,
-                                            totalDeltaXPx = totalDelta.x,
-                                            totalDeltaYPx = totalDelta.y,
-                                            canvasWidthPx = latestWidthPx,
-                                            canvasHeightPx = latestHeightPx,
-                                            densityPx = density.density,
-                                            effectiveScaleMultiplier = 1f
-                                        )
-                                        currentPlacement = snapped
-                                        activeDragPlacement = snapped
-                                        if (snapped != lastCommitted) {
-                                            lastCommitted = snapped
-                                            latestOnUpdatePreset(latestPreset.updatePlacement(snapped))
+                                        val moved = if (draggingGroup) {
+                                            ControlDragHelper.computeGroupDraggedPlacements(
+                                                starts = groupStarts,
+                                                leaderType = hit.type,
+                                                totalDeltaXPx = totalDelta.x,
+                                                totalDeltaYPx = totalDelta.y,
+                                                canvasWidthPx = latestWidthPx,
+                                                canvasHeightPx = latestHeightPx,
+                                                densityPx = density.density,
+                                                effectiveScaleMultiplier = 1f
+                                            )
+                                        } else {
+                                            mapOf(
+                                                hit.type to ControlDragHelper.computeDraggedPlacement(
+                                                    start = hit,
+                                                    totalDeltaXPx = totalDelta.x,
+                                                    totalDeltaYPx = totalDelta.y,
+                                                    canvasWidthPx = latestWidthPx,
+                                                    canvasHeightPx = latestHeightPx,
+                                                    densityPx = density.density,
+                                                    effectiveScaleMultiplier = 1f
+                                                )
+                                            )
+                                        }
+                                        currentPlacements = moved
+                                        activeDragPlacement = moved[hit.type] ?: hit
+                                        if (draggingGroup) {
+                                            groupDragPlacements = moved
+                                        }
+                                        if (moved != lastCommitted) {
+                                            lastCommitted = moved
+                                            var updated = latestPreset
+                                            moved.values.forEach { updated = updated.updatePlacement(it) }
+                                            latestOnUpdatePreset(updated)
                                         }
                                     }
                                 }
                             } finally {
                                 if (hasCrossedSlop) {
-                                    latestOnUpdatePreset(latestPreset.updatePlacement(currentPlacement))
+                                    var updated = latestPreset
+                                    currentPlacements.values.forEach { updated = updated.updatePlacement(it) }
+                                    latestOnUpdatePreset(updated)
                                 } else if (releasedCleanly) {
                                     activeTab = OverlayEditorTab.CONTROL
                                 }
+                                groupDragPlacements = emptyMap()
                                 activeDragPlacement = null
                             }
                         }
@@ -304,6 +404,7 @@ fun OverlayGridEditorScreen(
                 preset.controls.forEach { placement ->
                     if (placement.visible || placement.type == selectedType) {
                         val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
+                            ?: groupDragPlacements[placement.type]
                             ?: placement
                         val bounds = rendered.resolveBoundsPx(
                             canvasWidthPx = widthPx,
@@ -320,9 +421,65 @@ fun OverlayGridEditorScreen(
                                 preset = preset,
                                 engine = null,
                                 interactive = false,
-                                isSelectedInEditor = selectedType == placement.type
+                                isSelectedInEditor = selectedType == placement.type ||
+                                    placement.type in selectedGroup,
+                                flushEdges = ControlEdgeFlush.fromBounds(bounds, widthPx, heightPx)
                             )
                         }
+                    }
+                }
+
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (selectedGroup.isNotEmpty()) {
+                        var minLeft = Float.MAX_VALUE
+                        var minTop = Float.MAX_VALUE
+                        var maxRight = Float.MIN_VALUE
+                        var maxBottom = Float.MIN_VALUE
+                        var found = false
+                        preset.controls.forEach { placement ->
+                            if (placement.type in selectedGroup && placement.visible) {
+                                val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
+                                    ?: groupDragPlacements[placement.type]
+                                    ?: placement
+                                val bounds = rendered.resolveBoundsPx(
+                                    canvasWidthPx = widthPx,
+                                    canvasHeightPx = heightPx,
+                                    density = density.density,
+                                    scaleMultiplier = 1f
+                                )
+                                minLeft = minOf(minLeft, bounds.left.toFloat())
+                                minTop = minOf(minTop, bounds.top.toFloat())
+                                maxRight = maxOf(maxRight, (bounds.left + bounds.width).toFloat())
+                                maxBottom = maxOf(maxBottom, (bounds.top + bounds.height).toFloat())
+                                found = true
+                            }
+                        }
+                        if (found) {
+                            val pad = 4.dp.toPx()
+                            drawRoundRect(
+                                color = gridColor.copy(alpha = 0.75f),
+                                topLeft = Offset(minLeft - pad, minTop - pad),
+                                size = Size(
+                                    maxRight - minLeft + pad * 2f,
+                                    maxBottom - minTop + pad * 2f
+                                ),
+                                cornerRadius = CornerRadius(10.dp.toPx()),
+                                style = Stroke(width = 1.5.dp.toPx())
+                            )
+                        }
+                    }
+                    marqueeRect?.let { rect ->
+                        drawRect(
+                            color = gridColor.copy(alpha = 0.14f),
+                            topLeft = Offset(rect.left, rect.top),
+                            size = Size(rect.width, rect.height)
+                        )
+                        drawRect(
+                            color = gridColor.copy(alpha = 0.9f),
+                            topLeft = Offset(rect.left, rect.top),
+                            size = Size(rect.width, rect.height),
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
                     }
                 }
             }
@@ -395,6 +552,9 @@ fun OverlayGridEditorScreen(
                                 )
                             }
                             ValueBadge(text = "${selectedPlacement.effectiveHeightDp().roundToInt()} dp")
+                            if (selectedGroup.size > 1) {
+                                ValueBadge(text = "${selectedGroup.size} grouped")
+                            }
                         }
 
                         Row(

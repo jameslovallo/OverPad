@@ -22,6 +22,14 @@ val CrimsonAlert = Color(0xFFF43F5E)
 val CrimsonContainer = Color(0xFF4C0519)
 
 val XboxBlue = Color(0xFF3B82F6)
+
+val PlayStationBlue = Color(0xFF3B82F6)
+val PlayStationRed = Color(0xFFF43F5E)
+val PlayStationPink = Color(0xFFEC4899)
+val PlayStationGreen = Color(0xFF10B981)
+
+val SwitchBlue = Color(0xFF00C3E3)
+val SwitchRed = Color(0xFFFF3C28)
 val XboxAmber = Color(0xFFF59E0B)
 val XboxGreen = Color(0xFF10B981)
 val XboxRed = Color(0xFFF43F5E)

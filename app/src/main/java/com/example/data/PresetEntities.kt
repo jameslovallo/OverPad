@@ -5,6 +5,7 @@ import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import com.example.model.ControlPlacement
 import com.example.model.ControllerPreset
+import com.example.model.ControllerTheme
 import com.example.model.PresetCategory
 import com.example.xinput.TouchMouseLookFilter
 import com.squareup.moshi.JsonClass
@@ -23,6 +24,7 @@ data class PresetEntity(
     val category: String,
     val isBuiltIn: Boolean,
     val opacity: Float,
+    val theme: String = "XBOX",
     val leftTouchSplit: Float = 0.5f,
     val leftMoveZoneEnabled: Boolean = false,
     val fpsRightZoneEnabled: Boolean,
@@ -71,6 +73,8 @@ fun PresetEntity.toDomain(): ControllerPreset {
         category = parsedCategory,
         isBuiltIn = isBuiltIn,
         opacity = opacity,
+        theme = runCatching { ControllerTheme.valueOf(theme) }
+            .getOrDefault(ControllerTheme.XBOX),
         leftTouchSplit = com.example.model.GridSnapper.snapTouchSplit(leftTouchSplit),
         leftMoveZoneEnabled = leftMoveZoneEnabled,
         fpsRightZoneEnabled = fpsRightZoneEnabled,
@@ -94,6 +98,7 @@ fun ControllerPreset.toEntity(): PresetEntity = PresetEntity(
     category = category.name,
     isBuiltIn = isBuiltIn,
     opacity = opacity,
+    theme = this.theme.name,
     leftTouchSplit = com.example.model.GridSnapper.snapTouchSplit(leftTouchSplit),
     leftMoveZoneEnabled = leftMoveZoneEnabled,
     fpsRightZoneEnabled = fpsRightZoneEnabled,

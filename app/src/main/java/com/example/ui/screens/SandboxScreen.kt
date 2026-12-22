@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.model.ControlEdgeFlush
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
@@ -291,7 +292,8 @@ fun SandboxScreen(
                                     interactive = true,
                                     hapticsEnabled = hapticsEnabled,
                                     antiDeadzone = antiDeadzone,
-                                    renderScale = canvasScale
+                                    renderScale = canvasScale,
+                                    flushEdges = ControlEdgeFlush.fromBounds(bounds, widthPx, heightPx)
                                 )
                             }
                         }

@@ -45,7 +45,7 @@ class OverPadRepository(
     }
 
     private companion object {
-        const val CURRENT_FPS_PRO_REVISION = 6
+        const val CURRENT_FPS_PRO_REVISION = 7
     }
 
     suspend fun savePreset(preset: ControllerPreset) {
