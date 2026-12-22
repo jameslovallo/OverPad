@@ -480,32 +480,39 @@ private fun SplitViewOverlaySurface(
                             .align(Alignment.CenterEnd)
                     )
 
-                    overlayState.activePreset.controls
+                    val renderedControls = overlayState.activePreset.controls
                         .filter { it.visible || !it.type.canHide }
-                        .forEach { placement ->
-                            val bounds = placement.resolveBoundsPx(
+                        .map { placement ->
+                            placement to placement.resolveBoundsPx(
                                 canvasWidthPx = widthPx,
                                 canvasHeightPx = heightPx,
                                 density = density.density,
                                 scaleMultiplier = canvasScale
                             )
-
-                            Box(modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }) {
-                                GamepadControlNode(
-                                    placement = placement,
-                                    preset = overlayState.activePreset,
-                                    engine = viewModel.xInputEngine,
-                                    interactive = true,
-                                    hapticsEnabled = userSettings.hapticFeedbackEnabled,
-                                    antiDeadzone = userSettings.fpsAntiDeadzone,
-                                    renderScale = canvasScale,
-                                    flushEdges = ControlEdgeFlush.fromBounds(bounds, widthPx, heightPx),
-                                    onSettingsClick = if (placement.type == ControlType.SETTINGS) {
-                                        { viewModel.openOverlaySettings() }
-                                    } else null
-                                )
-                            }
                         }
+                    val allBounds = renderedControls.map { it.second }
+                    renderedControls.forEach { (placement, bounds) ->
+                        Box(modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }) {
+                            GamepadControlNode(
+                                placement = placement,
+                                preset = overlayState.activePreset,
+                                engine = viewModel.xInputEngine,
+                                interactive = true,
+                                hapticsEnabled = userSettings.hapticFeedbackEnabled,
+                                antiDeadzone = userSettings.fpsAntiDeadzone,
+                                renderScale = canvasScale,
+                                flushEdges = ControlEdgeFlush.between(
+                                    bounds = bounds,
+                                    canvasWidthPx = widthPx,
+                                    canvasHeightPx = heightPx,
+                                    neighbors = allBounds
+                                ),
+                                onSettingsClick = if (placement.type == ControlType.SETTINGS) {
+                                    { viewModel.openOverlaySettings() }
+                                } else null
+                            )
+                        }
+                    }
                 }
 
                 if (overlayState.isOverlaySettingsOpen) {

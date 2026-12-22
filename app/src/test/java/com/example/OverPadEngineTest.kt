@@ -784,6 +784,84 @@ class OverPadEngineTest {
     }
 
     @Test
+    fun controlEdgeFlush_flattensSharedEdgesBetweenSameSizeControls() {
+        // Density 2 -> 8px step, 100dp controls are 200px on a 2000x1000 canvas.
+        val left = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorRight = false,
+            xSteps = 10,
+            bottomSteps = 10
+        )
+        val right = ControlPlacement(
+            type = ControlType.BUTTON_B,
+            anchorRight = false,
+            xSteps = 35,
+            bottomSteps = 10
+        )
+        val above = ControlPlacement(
+            type = ControlType.BUTTON_X,
+            anchorRight = false,
+            xSteps = 10,
+            bottomSteps = 35
+        )
+        val leftBounds = left.resolveBoundsPx(2000f, 1000f, 2f)
+        val rightBounds = right.resolveBoundsPx(2000f, 1000f, 2f)
+        val aboveBounds = above.resolveBoundsPx(2000f, 1000f, 2f)
+        val all = listOf(leftBounds, rightBounds, aboveBounds)
+
+        val leftFlush = ControlEdgeFlush.between(leftBounds, 2000f, 1000f, all)
+        assertTrue(leftFlush.right)
+        assertTrue(leftFlush.top)
+        assertFalse(leftFlush.left)
+        assertFalse(leftFlush.bottom)
+
+        val rightFlush = ControlEdgeFlush.between(rightBounds, 2000f, 1000f, all)
+        assertTrue(rightFlush.left)
+        assertTrue(rightFlush.top)
+        assertFalse(rightFlush.right)
+        assertFalse(rightFlush.bottom)
+
+        val aboveFlush = ControlEdgeFlush.between(aboveBounds, 2000f, 1000f, all)
+        assertTrue(aboveFlush.bottom)
+        assertFalse(aboveFlush.top)
+
+        // A different-sized touching control does not flatten the edge.
+        val bigger = ControlPlacement(
+            type = ControlType.BUTTON_Y,
+            anchorRight = false,
+            xSteps = 35,
+            bottomSteps = 10,
+            scale = 1.24f
+        )
+        val biggerBounds = bigger.resolveBoundsPx(2000f, 1000f, 2f)
+        assertEquals(leftBounds.left + leftBounds.width, biggerBounds.left)
+        val differentSizeFlush = ControlEdgeFlush.between(
+            leftBounds, 2000f, 1000f, listOf(leftBounds, biggerBounds)
+        )
+        assertFalse(differentSizeFlush.right)
+
+        // A same-size neighbor that only partly overlaps the edge does not flatten it.
+        val offset = right.copy(bottomSteps = 15)
+        val offsetBounds = offset.resolveBoundsPx(2000f, 1000f, 2f)
+        assertEquals(leftBounds.left + leftBounds.width, offsetBounds.left)
+        val partialFlush = ControlEdgeFlush.between(
+            leftBounds, 2000f, 1000f, listOf(leftBounds, offsetBounds)
+        )
+        assertFalse(partialFlush.right)
+
+        val radii = com.example.ui.gamepad.controlCornerRadii(
+            leftBounds.width.toFloat(),
+            leftBounds.height.toFloat(),
+            ButtonShape.CIRCLE,
+            leftFlush
+        )
+        assertEquals(0f, radii[0], 0.001f)
+        assertEquals(0f, radii[1], 0.001f)
+        assertEquals(0f, radii[2], 0.001f)
+        assertEquals(100f, radii[3], 0.001f)
+    }
+
+    @Test
     fun marqueeAndGroupDrag_selectAndMoveTemporaryGroup() {
         val preset = ControllerPreset(
             id = "group-test",

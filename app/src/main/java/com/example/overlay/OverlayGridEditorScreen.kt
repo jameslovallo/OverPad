@@ -401,31 +401,40 @@ fun OverlayGridEditorScreen(
                     }
                 }
 
-                preset.controls.forEach { placement ->
+                val renderedControls = preset.controls.mapNotNull { placement ->
                     if (placement.visible || placement.type == selectedType) {
                         val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
                             ?: groupDragPlacements[placement.type]
                             ?: placement
-                        val bounds = rendered.resolveBoundsPx(
+                        rendered to rendered.resolveBoundsPx(
                             canvasWidthPx = widthPx,
                             canvasHeightPx = heightPx,
                             density = density.density,
                             scaleMultiplier = 1f
                         )
-
-                        Box(
-                            modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }
-                        ) {
-                            GamepadControlNode(
-                                placement = rendered,
-                                preset = preset,
-                                engine = null,
-                                interactive = false,
-                                isSelectedInEditor = selectedType == placement.type ||
-                                    placement.type in selectedGroup,
-                                flushEdges = ControlEdgeFlush.fromBounds(bounds, widthPx, heightPx)
+                    } else {
+                        null
+                    }
+                }
+                val allBounds = renderedControls.map { it.second }
+                renderedControls.forEach { (rendered, bounds) ->
+                    Box(
+                        modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }
+                    ) {
+                        GamepadControlNode(
+                            placement = rendered,
+                            preset = preset,
+                            engine = null,
+                            interactive = false,
+                            isSelectedInEditor = selectedType == rendered.type ||
+                                rendered.type in selectedGroup,
+                            flushEdges = ControlEdgeFlush.between(
+                                bounds = bounds,
+                                canvasWidthPx = widthPx,
+                                canvasHeightPx = heightPx,
+                                neighbors = allBounds
                             )
-                        }
+                        )
                     }
                 }
 

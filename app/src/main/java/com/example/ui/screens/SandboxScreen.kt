@@ -276,14 +276,18 @@ fun SandboxScreen(
                                 .align(Alignment.CenterEnd)
                         )
 
-                        activePreset.controls.filter { it.visible && it.type != ControlType.SETTINGS }.forEach { placement ->
-                            val bounds = placement.resolveBoundsPx(
-                                canvasWidthPx = widthPx,
-                                canvasHeightPx = heightPx,
-                                density = density.density,
-                                scaleMultiplier = canvasScale
-                            )
-
+                        val renderedControls = activePreset.controls
+                            .filter { it.visible && it.type != ControlType.SETTINGS }
+                            .map { placement ->
+                                placement to placement.resolveBoundsPx(
+                                    canvasWidthPx = widthPx,
+                                    canvasHeightPx = heightPx,
+                                    density = density.density,
+                                    scaleMultiplier = canvasScale
+                                )
+                            }
+                        val allBounds = renderedControls.map { it.second }
+                        renderedControls.forEach { (placement, bounds) ->
                             Box(modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }) {
                                 GamepadControlNode(
                                     placement = placement,
@@ -293,7 +297,12 @@ fun SandboxScreen(
                                     hapticsEnabled = hapticsEnabled,
                                     antiDeadzone = antiDeadzone,
                                     renderScale = canvasScale,
-                                    flushEdges = ControlEdgeFlush.fromBounds(bounds, widthPx, heightPx)
+                                    flushEdges = ControlEdgeFlush.between(
+                                        bounds = bounds,
+                                        canvasWidthPx = widthPx,
+                                        canvasHeightPx = heightPx,
+                                        neighbors = allBounds
+                                    )
                                 )
                             }
                         }

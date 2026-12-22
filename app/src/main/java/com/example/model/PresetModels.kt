@@ -2,6 +2,7 @@ package com.example.model
 
 import com.example.xinput.TouchMouseLookFilter
 import com.squareup.moshi.JsonClass
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -54,6 +55,66 @@ data class ControlEdgeFlush(
                 right = bounds.left + bounds.width >= canvasWidthPx - tolerancePx,
                 top = bounds.top <= tolerancePx,
                 bottom = bounds.top + bounds.height >= canvasHeightPx - tolerancePx
+            )
+        }
+
+        /**
+         * Flush edges for one control: sides on a canvas edge, plus sides that fully share
+         * an edge with another control of the same size.
+         */
+        fun between(
+            bounds: ControlPixelBounds,
+            canvasWidthPx: Float,
+            canvasHeightPx: Float,
+            neighbors: List<ControlPixelBounds>,
+            tolerancePx: Float = 1f
+        ): ControlEdgeFlush {
+            val screen = fromBounds(bounds, canvasWidthPx, canvasHeightPx, tolerancePx)
+            if (bounds.width <= 0 || bounds.height <= 0) return screen
+            val right = bounds.left + bounds.width
+            val bottom = bounds.top + bounds.height
+            var left = screen.left
+            var rightFlush = screen.right
+            var top = screen.top
+            var bottomFlush = screen.bottom
+
+            neighbors.forEach { other ->
+                if (other === bounds) return@forEach
+                val sameSize = abs(other.width - bounds.width) <= tolerancePx &&
+                    abs(other.height - bounds.height) <= tolerancePx
+                if (!sameSize) return@forEach
+                val otherRight = other.left + other.width
+                val otherBottom = other.top + other.height
+                if (
+                    abs(bounds.left - otherRight) <= tolerancePx &&
+                    abs(bounds.top - other.top) <= tolerancePx
+                ) {
+                    left = true
+                }
+                if (
+                    abs(other.left - right) <= tolerancePx &&
+                    abs(bounds.top - other.top) <= tolerancePx
+                ) {
+                    rightFlush = true
+                }
+                if (
+                    abs(bounds.top - otherBottom) <= tolerancePx &&
+                    abs(bounds.left - other.left) <= tolerancePx
+                ) {
+                    top = true
+                }
+                if (
+                    abs(other.top - bottom) <= tolerancePx &&
+                    abs(bounds.left - other.left) <= tolerancePx
+                ) {
+                    bottomFlush = true
+                }
+            }
+            return ControlEdgeFlush(
+                left = left,
+                right = rightFlush,
+                top = top,
+                bottom = bottomFlush
             )
         }
     }

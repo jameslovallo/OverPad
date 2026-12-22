@@ -530,7 +530,21 @@ class OverPadOverlayService : Service() {
         )
         val widthPx = bounds.width.coerceAtLeast(1)
         val heightPx = bounds.height.coerceAtLeast(1)
-        val flushEdges = ControlEdgeFlush.fromBounds(bounds, screenW.toFloat(), screenH.toFloat())
+        val neighborBounds = preset.controls
+            .filter { it.visible || !it.type.canHide }
+            .map {
+                it.resolveBoundsPx(
+                    canvasWidthPx = screenW.toFloat(),
+                    canvasHeightPx = screenH.toFloat(),
+                    density = density
+                )
+            }
+        val flushEdges = ControlEdgeFlush.between(
+            bounds = bounds,
+            canvasWidthPx = screenW.toFloat(),
+            canvasHeightPx = screenH.toFloat(),
+            neighbors = neighborBounds
+        )
 
         val params = createOverlayLayoutParams(
             width = widthPx,

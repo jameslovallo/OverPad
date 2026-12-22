@@ -886,32 +886,41 @@ private fun EditorCanvasStage(
                         )
                     }
 
-                    preset.controls.forEach { placement ->
+                    val renderedControls = preset.controls.mapNotNull { placement ->
                         if (placement.visible || placement.type == selectedControl) {
                             val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
                                 ?: groupDragPlacements[placement.type]
                                 ?: placement
-                            val bounds = rendered.resolveBoundsPx(
+                            rendered to rendered.resolveBoundsPx(
                                 canvasWidthPx = widthPx,
                                 canvasHeightPx = heightPx,
                                 density = density.density,
                                 scaleMultiplier = canvasScale
                             )
-
-                            Box(
-                                modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }
-                            ) {
-                                GamepadControlNode(
-                                    placement = rendered,
-                                    preset = preset,
-                                    engine = null,
-                                    interactive = false,
-                                    isSelectedInEditor = selectedControl == placement.type ||
-                                        placement.type in selectedGroup,
-                                    renderScale = canvasScale,
-                                    flushEdges = ControlEdgeFlush.fromBounds(bounds, widthPx, heightPx)
+                        } else {
+                            null
+                        }
+                    }
+                    val allBounds = renderedControls.map { it.second }
+                    renderedControls.forEach { (rendered, bounds) ->
+                        Box(
+                            modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }
+                        ) {
+                            GamepadControlNode(
+                                placement = rendered,
+                                preset = preset,
+                                engine = null,
+                                interactive = false,
+                                isSelectedInEditor = selectedControl == rendered.type ||
+                                    rendered.type in selectedGroup,
+                                renderScale = canvasScale,
+                                flushEdges = ControlEdgeFlush.between(
+                                    bounds = bounds,
+                                    canvasWidthPx = widthPx,
+                                    canvasHeightPx = heightPx,
+                                    neighbors = allBounds
                                 )
-                            }
+                            )
                         }
                     }
 
