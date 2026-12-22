@@ -12,7 +12,6 @@ import com.example.model.ControlType
 import com.example.model.DefaultPresets
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
-import com.example.model.resolveBoundsPx
 import com.example.shizuku.ShizukuConnectionStage
 import com.example.shizuku.ShizukuStatus
 import com.example.ui.gamepad.calculateControlIconStackLayout

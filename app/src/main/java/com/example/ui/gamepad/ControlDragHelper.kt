@@ -7,7 +7,6 @@ import android.view.WindowManager
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.GridSnapper
-import com.example.model.resolveBoundsPx
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot

@@ -72,7 +72,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.model.ControlType
 import com.example.model.GridSnapper
-import com.example.model.resolveBoundsPx
 import com.example.overlay.OverPadOverlayService
 import com.example.overlay.OverlayGridEditorScreen
 import com.example.overlay.OverlaySettingsHud
