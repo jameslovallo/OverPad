@@ -385,6 +385,8 @@ fun OverlayGridEditorScreen(
                             interactive = false,
                             isSelectedInEditor = selectedType == rendered.type ||
                                 rendered.type in selectedGroup,
+                            isGroupedInEditor = selectedGroup.size > 1 &&
+                                rendered.type in selectedGroup,
                             flushEdges = ControlEdgeFlush.between(
                                 bounds = bounds,
                                 canvasWidthPx = widthPx,

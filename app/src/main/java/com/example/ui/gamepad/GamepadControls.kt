@@ -86,6 +86,15 @@ fun ButtonShape.toComposeShape(): Shape = when (this) {
     ButtonShape.SQUARE -> RoundedCornerShape(percent = 6)
 }
 
+/** Shared fill for every gamepad control so all elements read as one family. */
+internal val ControlBackgroundColor: Color = SlateSurfaceElevated.copy(alpha = 0.92f)
+
+/** Neutral border used when controls are grouped together. */
+internal val GroupedControlBorderColor: Color = Color(0xFF475569)
+
+internal fun controlBorderColor(default: Color, flush: ControlEdgeFlush): Color =
+    if (flush.grouped) GroupedControlBorderColor else default
+
 internal const val MAX_BUTTON_ICON_HEIGHT_FRACTION = 0.48f
 
 internal fun buttonIconSizeDp(
@@ -100,6 +109,7 @@ fun GamepadControlNode(
     engine: XInputControllerEngine?,
     interactive: Boolean,
     isSelectedInEditor: Boolean = false,
+    isGroupedInEditor: Boolean = false,
     hapticsEnabled: Boolean = true,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
     renderScale: Float = 1f,
@@ -141,7 +151,8 @@ fun GamepadControlNode(
         RoundedCornerShape(14.dp)
     }
     val selectionModifier = if (isSelectedInEditor) {
-        Modifier.border(2.dp, ElectricCyan, selectionShape)
+        val selectionColor = if (isGroupedInEditor) GroupedControlBorderColor else ElectricCyan
+        Modifier.border(2.dp, selectionColor, selectionShape)
     } else {
         Modifier
     }
@@ -178,6 +189,7 @@ fun GamepadControlNode(
                             engine?.updateRightStickDirect(x, y)
                         }
                     },
+                    grouped = flushEdges.grouped,
                     onTouchDown = { performHaptic() }
                 )
             }
@@ -282,6 +294,7 @@ private fun ThumbstickWidget(
     sensitivity: Float = TouchMouseLookFilter.DEFAULT_SENSITIVITY,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
     icons: List<ControlIcon> = emptyList(),
+    grouped: Boolean = false,
     onDeflect: (Float, Float) -> Unit,
     onTouchDown: () -> Unit
 ) {
@@ -417,16 +430,12 @@ private fun ThumbstickWidget(
 
             // Recessed thumbstick gate
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF0A0F1A), Color(0xFF1A2438)),
-                    center = center,
-                    radius = outerRadius
-                ),
+                color = ControlBackgroundColor,
                 radius = outerRadius,
                 center = center
             )
             drawCircle(
-                color = if (active) accent else Color(0xFF3E4F6E),
+                color = if (grouped) GroupedControlBorderColor else if (active) accent else Color(0xFF3E4F6E),
                 radius = outerRadius,
                 center = center,
                 style = Stroke(width = (2.2f * scale).dp.toPx())
@@ -655,10 +664,12 @@ private fun DPadWidget(
         modifier = Modifier
             .fillMaxSize()
             .controlSurface(
-                backgroundColor = if (isLit) Color(0xFF142138).copy(alpha = 0.90f)
-                else Color(0xFF0E1525).copy(alpha = 0.85f),
+                backgroundColor = ControlBackgroundColor,
                 borderWidth = (if (isLit) 2.0f else 1.5f).dp,
-                borderColor = if (isLit) accent.copy(alpha = 0.78f) else Color(0xFF3A4A66),
+                borderColor = controlBorderColor(
+                    default = if (isLit) accent.copy(alpha = 0.78f) else Color(0xFF3A4A66),
+                    flush = flushEdges
+                ),
                 baseShape = baseShape,
                 flush = flushEdges
             )
@@ -1014,10 +1025,12 @@ private fun TriggerDragAimWidget(
         modifier = Modifier
             .fillMaxSize()
             .controlSurface(
-                backgroundColor = if (effectivePressed) activeColor.copy(alpha = 0.34f)
-                else SlateSurfaceElevated.copy(alpha = 0.90f),
+                backgroundColor = ControlBackgroundColor,
                 borderWidth = if (effectivePressed) 2.dp else 1.5.dp,
-                borderColor = if (effectivePressed) activeColor else Color(0xFF475569),
+                borderColor = controlBorderColor(
+                    default = if (effectivePressed) activeColor else Color(0xFF475569),
+                    flush = flushEdges
+                ),
                 baseShape = baseShape,
                 flush = flushEdges
             )
@@ -1168,10 +1181,12 @@ private fun FaceButtonWidget(
         modifier = Modifier
             .fillMaxSize()
             .controlSurface(
-                backgroundColor = if (effectivePressed) accentColor.copy(alpha = 0.45f)
-                else Color(0xFF141C2B).copy(alpha = 0.92f),
+                backgroundColor = ControlBackgroundColor,
                 borderWidth = (if (effectivePressed) 2.5f else 1.8f).dp,
-                borderColor = if (effectivePressed) accentColor else accentColor.copy(alpha = 0.78f),
+                borderColor = controlBorderColor(
+                    default = if (effectivePressed) accentColor else accentColor.copy(alpha = 0.78f),
+                    flush = flushEdges
+                ),
                 baseShape = baseShape,
                 flush = flushEdges
             )
@@ -1307,10 +1322,12 @@ private fun CapsuleGamepadButton(
         modifier = Modifier
             .fillMaxSize()
             .controlSurface(
-                backgroundColor = if (effectivePressed) accentColor.copy(alpha = 0.35f)
-                else SlateSurfaceElevated.copy(alpha = 0.92f),
+                backgroundColor = ControlBackgroundColor,
                 borderWidth = (if (effectivePressed) 2f else 1.4f).dp,
-                borderColor = if (effectivePressed) accentColor else Color(0xFF475569),
+                borderColor = controlBorderColor(
+                    default = if (effectivePressed) accentColor else Color(0xFF475569),
+                    flush = flushEdges
+                ),
                 baseShape = baseShape,
                 flush = flushEdges
             )
@@ -1430,10 +1447,12 @@ private fun SettingsOverlayButton(
         modifier = Modifier
             .fillMaxSize()
             .controlSurface(
-                backgroundColor = if (pressed) ElectricCyan.copy(alpha = 0.35f)
-                else SlateSurfaceElevated.copy(alpha = 0.92f),
+                backgroundColor = ControlBackgroundColor,
                 borderWidth = (if (pressed) 2f else 1.4f).dp,
-                borderColor = if (pressed) ElectricCyan else Color(0xFF475569),
+                borderColor = controlBorderColor(
+                    default = if (pressed) ElectricCyan else Color(0xFF475569),
+                    flush = flushEdges
+                ),
                 baseShape = baseShape,
                 flush = flushEdges
             )

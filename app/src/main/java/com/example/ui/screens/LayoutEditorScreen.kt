@@ -863,6 +863,8 @@ private fun EditorCanvasStage(
                                 interactive = false,
                                 isSelectedInEditor = selectedControl == rendered.type ||
                                     rendered.type in selectedGroup,
+                                isGroupedInEditor = selectedGroup.size > 1 &&
+                                    rendered.type in selectedGroup,
                                 renderScale = canvasScale,
                                 flushEdges = ControlEdgeFlush.between(
                                     bounds = bounds,

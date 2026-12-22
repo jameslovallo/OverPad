@@ -29,7 +29,9 @@ data class ControlEdgeFlush(
     val left: Boolean = false,
     val right: Boolean = false,
     val top: Boolean = false,
-    val bottom: Boolean = false
+    val bottom: Boolean = false,
+    /** True when at least one edge is shared with a neighboring control. */
+    val grouped: Boolean = false
 ) {
     val any: Boolean get() = left || right || top || bottom
 
@@ -59,8 +61,8 @@ data class ControlEdgeFlush(
         }
 
         /**
-         * Flush edges for one control: sides on a canvas edge, plus sides that fully share
-         * an edge with another control of the same size.
+         * Flush edges for one control: sides on a canvas edge, plus sides that touch
+         * another control along a shared edge, even when the shapes or sizes differ.
          */
         fun between(
             bounds: ControlPixelBounds,
@@ -77,44 +79,42 @@ data class ControlEdgeFlush(
             var rightFlush = screen.right
             var top = screen.top
             var bottomFlush = screen.bottom
+            var grouped = false
 
             neighbors.forEach { other ->
                 if (other === bounds) return@forEach
-                val sameSize = abs(other.width - bounds.width) <= tolerancePx &&
-                    abs(other.height - bounds.height) <= tolerancePx
-                if (!sameSize) return@forEach
+                if (other.width <= 0 || other.height <= 0) return@forEach
                 val otherRight = other.left + other.width
                 val otherBottom = other.top + other.height
-                if (
-                    abs(bounds.left - otherRight) <= tolerancePx &&
-                    abs(bounds.top - other.top) <= tolerancePx
-                ) {
-                    left = true
+                val verticalOverlap = minOf(bottom, otherBottom) - maxOf(bounds.top, other.top) > tolerancePx
+                val horizontalOverlap = minOf(right, otherRight) - maxOf(bounds.left, other.left) > tolerancePx
+                if (verticalOverlap) {
+                    if (abs(bounds.left - otherRight) <= tolerancePx) {
+                        left = true
+                        grouped = true
+                    }
+                    if (abs(other.left - right) <= tolerancePx) {
+                        rightFlush = true
+                        grouped = true
+                    }
                 }
-                if (
-                    abs(other.left - right) <= tolerancePx &&
-                    abs(bounds.top - other.top) <= tolerancePx
-                ) {
-                    rightFlush = true
-                }
-                if (
-                    abs(bounds.top - otherBottom) <= tolerancePx &&
-                    abs(bounds.left - other.left) <= tolerancePx
-                ) {
-                    top = true
-                }
-                if (
-                    abs(other.top - bottom) <= tolerancePx &&
-                    abs(bounds.left - other.left) <= tolerancePx
-                ) {
-                    bottomFlush = true
+                if (horizontalOverlap) {
+                    if (abs(bounds.top - otherBottom) <= tolerancePx) {
+                        top = true
+                        grouped = true
+                    }
+                    if (abs(other.top - bottom) <= tolerancePx) {
+                        bottomFlush = true
+                        grouped = true
+                    }
                 }
             }
             return ControlEdgeFlush(
                 left = left,
                 right = rightFlush,
                 top = top,
-                bottom = bottomFlush
+                bottom = bottomFlush,
+                grouped = grouped
             )
         }
     }

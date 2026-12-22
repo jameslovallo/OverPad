@@ -908,7 +908,7 @@ class OverPadEngineTest {
         assertTrue(aboveFlush.bottom)
         assertFalse(aboveFlush.top)
 
-        // A different-sized touching control does not flatten the edge.
+        // A different-sized touching control still shares the edge and flattens it.
         val bigger = ControlPlacement(
             type = ControlType.BUTTON_Y,
             anchorRight = false,
@@ -921,16 +921,22 @@ class OverPadEngineTest {
         val differentSizeFlush = ControlEdgeFlush.between(
             leftBounds, 2000f, 1000f, listOf(leftBounds, biggerBounds)
         )
-        assertFalse(differentSizeFlush.right)
+        assertTrue(differentSizeFlush.right)
+        assertTrue(differentSizeFlush.grouped)
 
-        // A same-size neighbor that only partly overlaps the edge does not flatten it.
+        // A neighbor that shares only part of the edge still flattens that edge.
         val offset = right.copy(bottomSteps = 15)
         val offsetBounds = offset.resolveBoundsPx(2000f, 1000f, 2f)
         assertEquals(leftBounds.left + leftBounds.width, offsetBounds.left)
         val partialFlush = ControlEdgeFlush.between(
             leftBounds, 2000f, 1000f, listOf(leftBounds, offsetBounds)
         )
-        assertFalse(partialFlush.right)
+        assertTrue(partialFlush.right)
+        assertTrue(partialFlush.grouped)
+        assertTrue(leftFlush.grouped)
+        assertFalse(ControlEdgeFlush.between(
+            rightBounds, 2000f, 1000f, listOf(rightBounds)
+        ).grouped)
 
         val radii = com.example.ui.gamepad.controlCornerRadii(
             leftBounds.width.toFloat(),
@@ -1027,6 +1033,48 @@ class OverPadEngineTest {
         assertEquals(-80, aAfter.top - aBefore.top)
         assertEquals(aAfter.left - aBefore.left, bAfter.left - bBefore.left)
         assertEquals(aAfter.top - aBefore.top, bAfter.top - bBefore.top)
+    }
+
+    @Test
+    fun marqueeGroupDrag_preservesSpacingWhenMemberIsDockedToCenter() {
+        val leader = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorRight = false,
+            xSteps = 10,
+            bottomSteps = 10,
+            visible = true
+        )
+        val centered = ControlPlacement(
+            type = ControlType.BUTTON_B,
+            anchorCenterX = true,
+            anchorCenterY = true,
+            xSteps = -2,
+            bottomSteps = -2,
+            visible = true
+        )
+        val starts = listOf(leader, centered)
+        val leaderBefore = leader.resolveBoundsPx(1000f, 1000f, 2f)
+        val centeredBefore = centered.resolveBoundsPx(1000f, 1000f, 2f)
+        assertEquals(420, centeredBefore.left)
+
+        val moved = com.example.ui.gamepad.ControlDragHelper.computeGroupDraggedPlacements(
+            starts = starts,
+            leaderType = ControlType.BUTTON_A,
+            totalDeltaXPx = 48f,
+            totalDeltaYPx = 0f,
+            canvasWidthPx = 1000f,
+            canvasHeightPx = 1000f,
+            densityPx = 2f
+        )
+        val leaderAfter = moved.getValue(ControlType.BUTTON_A).resolveBoundsPx(1000f, 1000f, 2f)
+        val centeredAfter = moved.getValue(ControlType.BUTTON_B).resolveBoundsPx(1000f, 1000f, 2f)
+        assertEquals(48, leaderAfter.left - leaderBefore.left)
+        assertEquals(48, centeredAfter.left - centeredBefore.left)
+        assertEquals(
+            centeredBefore.left - leaderBefore.left,
+            centeredAfter.left - leaderAfter.left
+        )
+        assertEquals(centeredBefore.top, centeredAfter.top)
     }
 
     @Test
