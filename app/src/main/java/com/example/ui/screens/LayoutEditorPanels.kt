@@ -217,9 +217,11 @@ internal fun ControlInspectorPanel(
             ) {
                 ExpressiveSliderItem(
                     title = "Size",
-                    valueText = "${(selectedPlacement.scale * 100).roundToInt()}%",
-                    value = selectedPlacement.scale,
+                    subtitle = "${GridSnapper.GRID_STEP_DP.roundToInt()} dp steps",
+                    valueText = "${selectedPlacement.effectiveHeightDp().roundToInt()} dp",
+                    value = GridSnapper.snapScale(selectedPlacement.scale),
                     valueRange = GridSnapper.MIN_SCALE..GridSnapper.MAX_SCALE,
+                    steps = GridSnapper.SCALE_SLIDER_STEPS,
                     onValueChange = { raw ->
                         onUpdatePreset(
                             preset.updatePlacement(selectedPlacement.copy(scale = GridSnapper.snapScale(raw)))
@@ -608,14 +610,12 @@ internal fun SticksPanel(
 @Composable
 internal fun CanvasPanel(
     preset: ControllerPreset,
-    previewCols: Int,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ExpressiveSectionGroupHeader(title = "Canvas")
         CanvasSettingsPanel(
             preset = preset,
-            previewCols = previewCols,
             onUpdatePreset = onUpdatePreset
         )
     }
@@ -841,7 +841,6 @@ private fun IconPickerRow(
 @Composable
 internal fun CanvasSettingsPanel(
     preset: ControllerPreset,
-    previewCols: Int,
     onUpdatePreset: (ControllerPreset) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -864,93 +863,26 @@ internal fun CanvasSettingsPanel(
         }
 
         item(isFirst = false, isLast = false) {
-            ExpressiveSwitchItem(
-                title = "Snap to Grid",
-                checked = preset.snapToGrid,
-                onCheckedChange = { onUpdatePreset(preset.copy(snapToGrid = it)) }
-            )
-        }
-
-        item(isFirst = false, isLast = false) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Grid",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    ValueBadge(text = "${preset.gridRows} × $previewCols")
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            val nextRows = (preset.gridRows - 1).coerceIn(
-                                GridSnapper.MIN_GRID_ROWS,
-                                GridSnapper.MAX_GRID_ROWS
-                            )
-                            onUpdatePreset(preset.copy(gridRows = nextRows))
-                        },
-                        enabled = preset.gridRows > GridSnapper.MIN_GRID_ROWS,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("grid_rows_decrease_button")
-                    ) {
-                        Icon(Icons.Default.Remove, contentDescription = "Decrease vertical grid divisions")
-                    }
-
-                    Slider(
-                        value = preset.gridRows.toFloat(),
-                        onValueChange = { raw ->
-                            val nextRows = raw.roundToInt().coerceIn(
-                                GridSnapper.MIN_GRID_ROWS,
-                                GridSnapper.MAX_GRID_ROWS
-                            )
-                            onUpdatePreset(preset.copy(gridRows = nextRows))
-                        },
-                        valueRange = GridSnapper.MIN_GRID_ROWS.toFloat()..GridSnapper.MAX_GRID_ROWS.toFloat(),
-                        steps = GridSnapper.MAX_GRID_ROWS - GridSnapper.MIN_GRID_ROWS - 1,
-                        colors = cleanExpressiveSliderColors(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("grid_rows_slider")
+                    Text(
+                        text = "Snaps to edges and bottom",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    FilledTonalIconButton(
-                        onClick = {
-                            val nextRows = (preset.gridRows + 1).coerceIn(
-                                GridSnapper.MIN_GRID_ROWS,
-                                GridSnapper.MAX_GRID_ROWS
-                            )
-                            onUpdatePreset(preset.copy(gridRows = nextRows))
-                        },
-                        enabled = preset.gridRows < GridSnapper.MAX_GRID_ROWS,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("grid_rows_increase_button")
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Increase vertical grid divisions")
-                    }
                 }
+                ValueBadge(text = "${GridSnapper.GRID_STEP_DP.roundToInt()} dp")
             }
         }
 

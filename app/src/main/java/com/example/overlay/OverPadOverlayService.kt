@@ -27,6 +27,7 @@ import com.example.OverPadApplication
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
+import com.example.model.resolveBoundsPx
 import com.example.model.DefaultPresets
 import com.example.ui.gamepad.FpsRightLookZoneSurface
 import com.example.ui.gamepad.GamepadControlNode
@@ -321,15 +322,14 @@ class OverPadOverlayService : Service() {
         val signature = buildString {
             append(preset.id).append('|')
             append(preset.opacity).append('|')
-            append(preset.gridRows).append('|')
-            append(preset.snapToGrid).append('|')
             append(preset.leftTouchSplit).append('|')
             append(preset.leftMoveZoneEnabled).append('|')
             append(preset.fpsRightZoneEnabled).append('|')
             append(preset.triggerDragAimEnabled).append('|')
             append(screenW).append('x').append(screenH).append('|')
             preset.controls.forEach {
-                append(it.type.name).append(':').append(it.xFraction).append(',').append(it.yFraction)
+                append(it.type.name).append(':').append(it.anchorRight).append(',')
+                    .append(it.xSteps).append(',').append(it.bottomSteps)
                     .append(',').append(it.scale).append(',').append(it.visible)
                     .append(',').append(it.resolvedShape().name).append(',').append(it.toggleable)
                     .append(',').append(it.adsButton?.name ?: "")
@@ -522,16 +522,20 @@ class OverPadOverlayService : Service() {
         screenH: Int
     ) {
         val density = resources.displayMetrics.density
-        val widthPx = (placement.effectiveWidthDp() * density).roundToInt().coerceAtLeast(1)
-        val heightPx = (placement.effectiveHeightDp() * density).roundToInt().coerceAtLeast(1)
-        val xPos = (placement.xFraction * screenW - widthPx / 2f).roundToInt()
-        val yPos = (placement.yFraction * screenH - heightPx / 2f).roundToInt()
+        val bounds = placement.resolveBoundsPx(
+            canvasWidthPx = screenW.toFloat(),
+            canvasHeightPx = screenH.toFloat(),
+            density = density,
+            scaleMultiplier = 1f
+        )
+        val widthPx = bounds.width.coerceAtLeast(1)
+        val heightPx = bounds.height.coerceAtLeast(1)
 
         val params = createOverlayLayoutParams(
             width = widthPx,
             height = heightPx,
-            x = xPos,
-            y = yPos
+            x = bounds.left,
+            y = bounds.top
         )
 
         val view = ComposeView(this).apply {

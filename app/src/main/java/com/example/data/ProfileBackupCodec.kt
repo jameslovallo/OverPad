@@ -103,7 +103,6 @@ object ProfileBackupCodec {
         return preset.copy(
             name = preset.name.trim().ifBlank { "Imported Profile" },
             opacity = preset.opacity.coerceIn(GridSnapper.MIN_OPACITY, GridSnapper.MAX_OPACITY),
-            gridRows = preset.gridRows.coerceIn(GridSnapper.MIN_GRID_ROWS, GridSnapper.MAX_GRID_ROWS),
             leftTouchSplit = GridSnapper.snapTouchSplit(preset.leftTouchSplit),
             fpsLookSensitivity = preset.fpsLookSensitivity.coerceIn(
                 TouchMouseLookFilter.MIN_SENSITIVITY,
@@ -121,10 +120,7 @@ object ProfileBackupCodec {
                         placement.icon4
                     ).take(MAX_CONTROL_ICONS)
                 }
-                placement.copy(
-                    xFraction = placement.xFraction.coerceIn(0.03f, 0.97f),
-                    yFraction = placement.yFraction.coerceIn(0.04f, 0.96f),
-                    scale = placement.scale.coerceIn(GridSnapper.MIN_SCALE, GridSnapper.MAX_SCALE),
+                GridSnapper.normalizePlacement(placement).copy(
                     adsButton = placement.adsButton?.takeIf {
                         isValidAdsBinding(placement.type, it)
                     },

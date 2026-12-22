@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [PresetEntity::class, AppBindingEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(OverPadTypeConverters::class)
@@ -101,6 +101,53 @@ abstract class OverPadDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `presets_new` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `isBuiltIn` INTEGER NOT NULL,
+                        `opacity` REAL NOT NULL,
+                        `leftTouchSplit` REAL NOT NULL,
+                        `leftMoveZoneEnabled` INTEGER NOT NULL,
+                        `fpsRightZoneEnabled` INTEGER NOT NULL,
+                        `fpsLookSensitivity` REAL NOT NULL,
+                        `triggerDragAimEnabled` INTEGER NOT NULL,
+                        `triggerDragMode` TEXT NOT NULL,
+                        `triggerDragRadiusDp` REAL NOT NULL,
+                        `invertRightY` INTEGER NOT NULL,
+                        `controlsJson` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `sprintButton` TEXT DEFAULT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `presets_new` (
+                        id, name, description, category, isBuiltIn, opacity, leftTouchSplit,
+                        leftMoveZoneEnabled, fpsRightZoneEnabled, fpsLookSensitivity,
+                        triggerDragAimEnabled, triggerDragMode, triggerDragRadiusDp, invertRightY,
+                        controlsJson, updatedAt, sprintButton
+                    )
+                    SELECT
+                        id, name, description, category, isBuiltIn, opacity, leftTouchSplit,
+                        leftMoveZoneEnabled, fpsRightZoneEnabled, fpsLookSensitivity,
+                        triggerDragAimEnabled, triggerDragMode, triggerDragRadiusDp, invertRightY,
+                        controlsJson, updatedAt, sprintButton
+                    FROM `presets`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `presets`")
+                db.execSQL("ALTER TABLE `presets_new` RENAME TO `presets`")
+            }
+        }
+
         fun getInstance(context: Context): OverPadDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -108,7 +155,7 @@ abstract class OverPadDatabase : RoomDatabase() {
                     OverPadDatabase::class.java,
                     "operpad.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }

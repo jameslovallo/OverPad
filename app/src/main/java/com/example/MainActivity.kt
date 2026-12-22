@@ -72,6 +72,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.model.ControlType
 import com.example.model.GridSnapper
+import com.example.model.resolveBoundsPx
 import com.example.overlay.OverPadOverlayService
 import com.example.overlay.OverlayGridEditorScreen
 import com.example.overlay.OverlaySettingsHud
@@ -482,20 +483,22 @@ private fun SplitViewOverlaySurface(
                     overlayState.activePreset.controls
                         .filter { it.visible || !it.type.canHide }
                         .forEach { placement ->
-                            val scaled = placement.copy(scale = placement.scale * canvasScale)
-                            val wPx = with(density) { scaled.effectiveWidthDp().dp.toPx() }
-                            val hPx = with(density) { scaled.effectiveHeightDp().dp.toPx() }
-                            val offsetX = (placement.xFraction * widthPx - wPx / 2f).roundToInt()
-                            val offsetY = (placement.yFraction * heightPx - hPx / 2f).roundToInt()
+                            val bounds = placement.resolveBoundsPx(
+                                canvasWidthPx = widthPx,
+                                canvasHeightPx = heightPx,
+                                density = density.density,
+                                scaleMultiplier = canvasScale
+                            )
 
-                            Box(modifier = Modifier.offset { IntOffset(offsetX, offsetY) }) {
+                            Box(modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }) {
                                 GamepadControlNode(
-                                    placement = scaled,
+                                    placement = placement,
                                     preset = overlayState.activePreset,
                                     engine = viewModel.xInputEngine,
                                     interactive = true,
                                     hapticsEnabled = userSettings.hapticFeedbackEnabled,
                                     antiDeadzone = userSettings.fpsAntiDeadzone,
+                                    renderScale = canvasScale,
                                     onSettingsClick = if (placement.type == ControlType.SETTINGS) {
                                         { viewModel.openOverlaySettings() }
                                     } else null

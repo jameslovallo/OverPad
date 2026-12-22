@@ -57,8 +57,8 @@ enum class ControlType(
         shortLabel = "LS",
         xinputBinding = "XInput sThumbLX / sThumbLY",
         androidCodeSummary = "AXIS_X / AXIS_Y",
-        baseWidthDp = 112f,
-        baseHeightDp = 112f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         supportsShape = false,
         supportsToggle = false
     ),
@@ -67,8 +67,8 @@ enum class ControlType(
         shortLabel = "RS",
         xinputBinding = "XInput sThumbRX / sThumbRY",
         androidCodeSummary = "AXIS_Z / AXIS_RZ",
-        baseWidthDp = 112f,
-        baseHeightDp = 112f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         supportsShape = false,
         supportsToggle = false
     ),
@@ -77,8 +77,8 @@ enum class ControlType(
         shortLabel = "D-PAD",
         xinputBinding = "XInput DPAD_UP/DOWN/LEFT/RIGHT",
         androidCodeSummary = "AXIS_HAT_X/Y + DPAD",
-        baseWidthDp = 116f,
-        baseHeightDp = 116f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         supportsShape = true,
         supportsToggle = false,
         defaultShape = ButtonShape.CIRCLE
@@ -88,8 +88,8 @@ enum class ControlType(
         shortLabel = "A",
         xinputBinding = "XINPUT_GAMEPAD_A (0x1000)",
         androidCodeSummary = "KEYCODE_BUTTON_A",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_A
     ),
@@ -98,8 +98,8 @@ enum class ControlType(
         shortLabel = "B",
         xinputBinding = "XINPUT_GAMEPAD_B (0x2000)",
         androidCodeSummary = "KEYCODE_BUTTON_B",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_B
     ),
@@ -108,8 +108,8 @@ enum class ControlType(
         shortLabel = "X",
         xinputBinding = "XINPUT_GAMEPAD_X (0x4000)",
         androidCodeSummary = "KEYCODE_BUTTON_X",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_X
     ),
@@ -118,8 +118,8 @@ enum class ControlType(
         shortLabel = "Y",
         xinputBinding = "XINPUT_GAMEPAD_Y (0x8000)",
         androidCodeSummary = "KEYCODE_BUTTON_Y",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_Y
     ),
@@ -128,9 +128,9 @@ enum class ControlType(
         shortLabel = "LB",
         xinputBinding = "XINPUT_GAMEPAD_LEFT_SHOULDER (0x0100)",
         androidCodeSummary = "KEYCODE_BUTTON_L1",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
-        defaultShape = ButtonShape.PILL,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_L1
     ),
     BUTTON_RB(
@@ -138,9 +138,9 @@ enum class ControlType(
         shortLabel = "RB",
         xinputBinding = "XINPUT_GAMEPAD_RIGHT_SHOULDER (0x0200)",
         androidCodeSummary = "KEYCODE_BUTTON_R1",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
-        defaultShape = ButtonShape.PILL,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_R1
     ),
     TRIGGER_LT(
@@ -148,10 +148,10 @@ enum class ControlType(
         shortLabel = "LT",
         xinputBinding = "XInput bLeftTrigger (0..255)",
         androidCodeSummary = "AXIS_LTRIGGER + L2",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         supportsDragAim = true,
-        defaultShape = ButtonShape.ROUNDED,
+        defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_L2
     ),
     TRIGGER_RT(
@@ -159,10 +159,10 @@ enum class ControlType(
         shortLabel = "RT",
         xinputBinding = "XInput bRightTrigger (0..255)",
         androidCodeSummary = "AXIS_RTRIGGER + R2",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         supportsDragAim = true,
-        defaultShape = ButtonShape.ROUNDED,
+        defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_R2
     ),
     BUTTON_L3(
@@ -170,8 +170,8 @@ enum class ControlType(
         shortLabel = "L",
         xinputBinding = "XINPUT_GAMEPAD_LEFT_THUMB (0x0040)",
         androidCodeSummary = "KEYCODE_BUTTON_THUMBL",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_THUMBL
     ),
@@ -180,8 +180,8 @@ enum class ControlType(
         shortLabel = "R",
         xinputBinding = "XINPUT_GAMEPAD_RIGHT_THUMB (0x0080)",
         androidCodeSummary = "KEYCODE_BUTTON_THUMBR",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_THUMBR
     ),
@@ -190,9 +190,9 @@ enum class ControlType(
         shortLabel = "BACK",
         xinputBinding = "XINPUT_GAMEPAD_BACK (0x0020)",
         androidCodeSummary = "KEYCODE_BUTTON_SELECT",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
-        defaultShape = ButtonShape.PILL,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_SELECT
     ),
     BUTTON_START(
@@ -200,9 +200,9 @@ enum class ControlType(
         shortLabel = "START",
         xinputBinding = "XINPUT_GAMEPAD_START (0x0010)",
         androidCodeSummary = "KEYCODE_BUTTON_START",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
-        defaultShape = ButtonShape.PILL,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        defaultShape = ButtonShape.CIRCLE,
         keyCode = KeyEvent.KEYCODE_BUTTON_START
     ),
     SETTINGS(
@@ -210,8 +210,8 @@ enum class ControlType(
         shortLabel = "CFG",
         xinputBinding = "Opens Preset & Layout HUD",
         androidCodeSummary = "OverPad Menu",
-        baseWidthDp = 54f,
-        baseHeightDp = 54f,
+        baseWidthDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
+        baseHeightDp = GridSnapper.DEFAULT_CONTROL_SIZE_DP,
         canHide = false,
         supportsShape = true,
         supportsToggle = false,
@@ -219,14 +219,11 @@ enum class ControlType(
     );
 
     fun sizeDpFor(shape: ButtonShape): Pair<Float, Float> {
-        if (!supportsShape) return baseWidthDp to baseHeightDp
+        val side = GridSnapper.DEFAULT_CONTROL_SIZE_DP
+        if (!supportsShape) return side to side
         return when (shape) {
-            ButtonShape.CIRCLE, ButtonShape.SQUARE -> {
-                val side = ((baseWidthDp + baseHeightDp) / 2f).coerceAtLeast(48f)
-                side to side
-            }
-            ButtonShape.ROUNDED -> baseWidthDp to baseHeightDp
-            ButtonShape.PILL -> maxOf(baseWidthDp, baseHeightDp * 1.45f) to baseHeightDp
+            ButtonShape.CIRCLE, ButtonShape.ROUNDED, ButtonShape.SQUARE -> side to side
+            ButtonShape.PILL -> GridSnapper.snapDpToGrid(side * GridSnapper.PILL_WIDTH_FACTOR) to side
         }
     }
 }

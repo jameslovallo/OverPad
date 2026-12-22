@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
+import com.example.model.resolveBoundsPx
 import com.example.ui.gamepad.ControlDragHelper
 import com.example.ui.gamepad.FpsRightLookZoneSurface
 import com.example.ui.gamepad.GamepadControlNode
@@ -276,20 +277,22 @@ fun SandboxScreen(
                         )
 
                         activePreset.controls.filter { it.visible && it.type != ControlType.SETTINGS }.forEach { placement ->
-                            val scaled = placement.copy(scale = placement.scale * canvasScale)
-                            val wPx = with(density) { scaled.effectiveWidthDp().dp.toPx() }
-                            val hPx = with(density) { scaled.effectiveHeightDp().dp.toPx() }
-                            val offsetX = (placement.xFraction * widthPx - wPx / 2f).roundToInt()
-                            val offsetY = (placement.yFraction * heightPx - hPx / 2f).roundToInt()
+                            val bounds = placement.resolveBoundsPx(
+                                canvasWidthPx = widthPx,
+                                canvasHeightPx = heightPx,
+                                density = density.density,
+                                scaleMultiplier = canvasScale
+                            )
 
-                            Box(modifier = Modifier.offset { IntOffset(offsetX, offsetY) }) {
+                            Box(modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }) {
                                 GamepadControlNode(
-                                    placement = scaled,
+                                    placement = placement,
                                     preset = activePreset,
                                     engine = xInputEngine,
                                     interactive = true,
                                     hapticsEnabled = hapticsEnabled,
-                                    antiDeadzone = antiDeadzone
+                                    antiDeadzone = antiDeadzone,
+                                    renderScale = canvasScale
                                 )
                             }
                         }

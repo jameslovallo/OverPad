@@ -23,8 +23,6 @@ data class PresetEntity(
     val category: String,
     val isBuiltIn: Boolean,
     val opacity: Float,
-    val gridRows: Int,
-    val snapToGrid: Boolean,
     val leftTouchSplit: Float = 0.5f,
     val leftMoveZoneEnabled: Boolean = false,
     val fpsRightZoneEnabled: Boolean,
@@ -57,7 +55,8 @@ object PresetJsonMapper {
     fun fromJson(json: String): List<ControlPlacement> {
         return runCatching {
             val migrated = json.replace("\"TOUCH_INTERACT\"", "\"USE\"")
-            adapter.fromJson(migrated)?.items ?: emptyList()
+            (adapter.fromJson(migrated)?.items ?: emptyList())
+                .map { com.example.model.GridSnapper.normalizePlacement(it) }
         }.getOrDefault(emptyList())
     }
 }
@@ -72,11 +71,6 @@ fun PresetEntity.toDomain(): ControllerPreset {
         category = parsedCategory,
         isBuiltIn = isBuiltIn,
         opacity = opacity,
-        gridRows = gridRows.coerceIn(
-            com.example.model.GridSnapper.MIN_GRID_ROWS,
-            com.example.model.GridSnapper.MAX_GRID_ROWS
-        ),
-        snapToGrid = snapToGrid,
         leftTouchSplit = com.example.model.GridSnapper.snapTouchSplit(leftTouchSplit),
         leftMoveZoneEnabled = leftMoveZoneEnabled,
         fpsRightZoneEnabled = fpsRightZoneEnabled,
@@ -100,11 +94,6 @@ fun ControllerPreset.toEntity(): PresetEntity = PresetEntity(
     category = category.name,
     isBuiltIn = isBuiltIn,
     opacity = opacity,
-    gridRows = gridRows.coerceIn(
-        com.example.model.GridSnapper.MIN_GRID_ROWS,
-        com.example.model.GridSnapper.MAX_GRID_ROWS
-    ),
-    snapToGrid = snapToGrid,
     leftTouchSplit = com.example.model.GridSnapper.snapTouchSplit(leftTouchSplit),
     leftMoveZoneEnabled = leftMoveZoneEnabled,
     fpsRightZoneEnabled = fpsRightZoneEnabled,
@@ -116,7 +105,9 @@ fun ControllerPreset.toEntity(): PresetEntity = PresetEntity(
     triggerDragMode = "SWIPE_LOOK",
     triggerDragRadiusDp = 56f,
     invertRightY = invertRightY,
-    controlsJson = PresetJsonMapper.toJson(controls),
+    controlsJson = PresetJsonMapper.toJson(
+        controls.map { com.example.model.GridSnapper.normalizePlacement(it) }
+    ),
     updatedAt = System.currentTimeMillis(),
     sprintButton = sprintButton?.name
 )

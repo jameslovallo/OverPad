@@ -2,6 +2,7 @@ package com.example.model
 
 import com.example.xinput.TouchMouseLookFilter
 import com.squareup.moshi.JsonClass
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 enum class PresetCategory(val label: String) {
@@ -12,11 +13,25 @@ enum class PresetCategory(val label: String) {
     CUSTOM("Custom")
 }
 
+data class ControlPixelBounds(
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int
+) {
+    val centerX: Float get() = left + width / 2f
+    val centerY: Float get() = top + height / 2f
+}
+
 @JsonClass(generateAdapter = true)
 data class ControlPlacement(
     val type: ControlType,
-    val xFraction: Float,
-    val yFraction: Float,
+    // Legacy center-fraction coordinates kept only to decode old profiles. Converted on load.
+    val xFraction: Float? = null,
+    val yFraction: Float? = null,
+    val anchorRight: Boolean = false,
+    val xSteps: Int = 0,
+    val bottomSteps: Int = 0,
     val scale: Float = 1.0f,
     val visible: Boolean = true,
     val shape: ButtonShape? = null,
@@ -38,9 +53,73 @@ data class ControlPlacement(
     fun resolvedShape(): ButtonShape =
         if (type.supportsShape) (shape ?: type.defaultShape) else type.defaultShape
 
-    fun effectiveWidthDp(): Float = type.sizeDpFor(resolvedShape()).first * scale
+    fun sizeSteps(): Int = GridSnapper.controlSizeSteps(scale)
 
-    fun effectiveHeightDp(): Float = type.sizeDpFor(resolvedShape()).second * scale
+    fun widthSteps(): Int {
+        val height = sizeSteps()
+        return if (type.supportsShape && resolvedShape() == ButtonShape.PILL) {
+            GridSnapper.pillWidthSteps(height)
+        } else {
+            height
+        }
+    }
+
+    fun effectiveHeightDp(): Float = sizeSteps() * GridSnapper.GRID_STEP_DP
+
+    fun effectiveWidthDp(): Float = widthSteps() * GridSnapper.GRID_STEP_DP
+
+    /**
+     * Screen-space bounds for this placement. Offsets are anchored to the closest horizontal
+     * edge and to the bottom of the canvas and quantized to whole grid steps.
+     */
+    fun resolveBoundsPx(
+        canvasWidthPx: Float,
+        canvasHeightPx: Float,
+        density: Float,
+        scaleMultiplier: Float = 1f
+    ): ControlPixelBounds {
+        if (canvasWidthPx <= 0f || canvasHeightPx <= 0f || density <= 0f || scaleMultiplier <= 0f) {
+            return ControlPixelBounds(0, 0, 0, 0)
+        }
+        val stepPx = GridSnapper.GRID_STEP_DP * density * scaleMultiplier
+        if (stepPx <= 0f) return ControlPixelBounds(0, 0, 0, 0)
+        val widthPx = effectiveWidthDp() * density * scaleMultiplier
+        val heightPx = effectiveHeightDp() * density * scaleMultiplier
+        val widthSteps = widthPx / stepPx
+        val heightSteps = heightPx / stepPx
+
+        val maxLeft = (canvasWidthPx - widthPx).coerceAtLeast(0f)
+        val maxTop = (canvasHeightPx - heightPx).coerceAtLeast(0f)
+        val maxXSteps = floor(maxLeft / stepPx + 1e-4f).toInt().coerceAtLeast(0)
+        val maxBottomSteps = floor(maxTop / stepPx + 1e-4f).toInt().coerceAtLeast(0)
+        val safeX = xSteps.coerceIn(0, maxXSteps)
+        val safeBottom = bottomSteps.coerceIn(0, maxBottomSteps)
+
+        val leftGrid: Float
+        val rightGrid: Float
+        if (anchorRight) {
+            val rightEdge = canvasWidthPx - safeX * stepPx
+            rightGrid = rightEdge
+            leftGrid = rightEdge - widthSteps * stepPx
+        } else {
+            val leftEdge = safeX * stepPx
+            leftGrid = leftEdge
+            rightGrid = leftEdge + widthSteps * stepPx
+        }
+        val bottomEdge = canvasHeightPx - safeBottom * stepPx
+        val topGrid = bottomEdge - heightSteps * stepPx
+
+        val left = leftGrid.roundToInt().coerceIn(0, maxLeft.roundToInt())
+        val right = rightGrid.roundToInt().coerceIn(left, canvasWidthPx.roundToInt())
+        val top = topGrid.roundToInt().coerceIn(0, maxTop.roundToInt())
+        val bottom = bottomEdge.roundToInt().coerceIn(top, canvasHeightPx.roundToInt())
+        return ControlPixelBounds(
+            left = left,
+            top = top,
+            width = (right - left).coerceAtLeast(1),
+            height = (bottom - top).coerceAtLeast(1)
+        )
+    }
 }
 
 @JsonClass(generateAdapter = true)
@@ -51,8 +130,6 @@ data class ControllerPreset(
     val category: PresetCategory,
     val isBuiltIn: Boolean,
     val opacity: Float = 0.78f,
-    val gridRows: Int = GridSnapper.DEFAULT_GRID_ROWS,
-    val snapToGrid: Boolean = true,
     val leftTouchSplit: Float = GridSnapper.DEFAULT_TOUCH_SPLIT,
     val leftMoveZoneEnabled: Boolean = false,
     val fpsRightZoneEnabled: Boolean = false,
@@ -64,7 +141,7 @@ data class ControllerPreset(
 ) {
     fun placementFor(type: ControlType): ControlPlacement {
         return controls.firstOrNull { it.type == type }
-            ?: ControlPlacement(type = type, xFraction = 0.5f, yFraction = 0.5f, visible = false)
+            ?: ControlPlacement(type = type, visible = false)
     }
 
     fun updatePlacement(updated: ControlPlacement): ControllerPreset {
@@ -90,79 +167,47 @@ data class InstalledAppInfo(
 )
 
 object GridSnapper {
-    const val DEFAULT_GRID_ROWS = 20
-    const val MIN_GRID_ROWS = 6
-    const val MAX_GRID_ROWS = 40
-    const val MIN_SCALE = 0.60f
-    const val MAX_SCALE = 1.80f
-    const val SCALE_STEP = 0.05f
+    /** Physical size of one grid square and one control size step. */
+    const val GRID_STEP_DP = 4f
+    const val DEFAULT_CONTROL_SIZE_DP = 100f
+    const val CONTROL_SIZE_STEPS = 25
+    const val PILL_WIDTH_FACTOR = 1.45f
+
+    const val MIN_SCALE = 0.48f
+    const val MAX_SCALE = 2.0f
+    const val SCALE_STEP = GRID_STEP_DP / DEFAULT_CONTROL_SIZE_DP
+    const val SCALE_SLIDER_STEPS = 37
+
     const val MIN_OPACITY = 0.15f
     const val MAX_OPACITY = 1.0f
     const val OPACITY_STEP = 0.05f
     const val OPACITY_STEPS = 16
+
     const val DEFAULT_TOUCH_SPLIT = 0.50f
     const val MIN_TOUCH_SPLIT = 0.10f
     const val MAX_TOUCH_SPLIT = 0.90f
     const val TOUCH_SPLIT_STEP = 0.05f
     const val TOUCH_SPLIT_STEPS = 15
 
-    fun computeGridColumns(rows: Int, widthPx: Float, heightPx: Float): Int {
-        val safeRows = rows.coerceIn(MIN_GRID_ROWS, MAX_GRID_ROWS)
-        if (widthPx <= 0f || heightPx <= 0f) return safeRows
-        return computeGridColumns(safeRows, widthPx / heightPx)
+    // Reference viewport used only when converting old center-fraction profiles.
+    const val LEGACY_REFERENCE_WIDTH_DP = 800f
+    const val LEGACY_REFERENCE_HEIGHT_DP = 360f
+
+    fun controlSizeSteps(rawScale: Float): Int {
+        val steps = (rawScale / SCALE_STEP).roundToInt()
+        val minSteps = (MIN_SCALE / SCALE_STEP).roundToInt()
+        val maxSteps = (MAX_SCALE / SCALE_STEP).roundToInt()
+        return steps.coerceIn(minSteps, maxSteps)
     }
 
-    fun computeGridColumns(rows: Int, aspectRatio: Float): Int {
-        val safeRows = rows.coerceIn(MIN_GRID_ROWS, MAX_GRID_ROWS)
-        val safeAspect = if (aspectRatio.isFinite() && aspectRatio > 0f) aspectRatio else (16f / 9f)
-        return (safeRows * safeAspect).roundToInt().coerceAtLeast(2)
-    }
+    fun controlSizeDp(rawScale: Float): Float = controlSizeSteps(rawScale) * GRID_STEP_DP
 
-    /**
-     * Normalized [0f..1f] coordinates for grid lines centered on 0.5f so the middle grid line
-     * always passes directly through the center of the screen regardless of division parity.
-     */
-    fun gridLineFractions(divisions: Int): List<Float> {
-        val safeDiv = divisions.coerceAtLeast(2)
-        val step = 1f / safeDiv
-        val maxIndex = kotlin.math.floor(0.5f * safeDiv + 1e-4f).toInt()
-        return (-maxIndex..maxIndex).map { index ->
-            (0.5f + index * step).coerceIn(0f, 1f)
-        }
-    }
+    fun pillWidthSteps(heightSteps: Int): Int =
+        (heightSteps * PILL_WIDTH_FACTOR).roundToInt().coerceAtLeast(heightSteps)
 
-    fun snapPosition(
-        rawXFraction: Float,
-        rawYFraction: Float,
-        widthPx: Float,
-        heightPx: Float,
-        gridRows: Int,
-        enabled: Boolean
-    ): Pair<Float, Float> {
-        val clampedX = rawXFraction.coerceIn(0.03f, 0.97f)
-        val clampedY = rawYFraction.coerceIn(0.04f, 0.96f)
-        if (!enabled || widthPx <= 0f || heightPx <= 0f) {
-            return clampedX to clampedY
-        }
+    fun snapScale(rawScale: Float): Float = controlSizeSteps(rawScale) * SCALE_STEP
 
-        val rows = gridRows.coerceIn(MIN_GRID_ROWS, MAX_GRID_ROWS)
-        val cols = computeGridColumns(rows, widthPx, heightPx)
-        val stepX = 1f / cols
-        val stepY = 1f / rows
-
-        val maxM = kotlin.math.floor((0.5f - 0.03f) * cols + 1e-4f).toInt().coerceAtLeast(1)
-        val maxK = kotlin.math.floor((0.5f - 0.04f) * rows + 1e-4f).toInt().coerceAtLeast(1)
-
-        val m = ((clampedX - 0.5f) * cols).roundToInt().coerceIn(-maxM, maxM)
-        val k = ((clampedY - 0.5f) * rows).roundToInt().coerceIn(-maxK, maxK)
-
-        return (0.5f + m * stepX) to (0.5f + k * stepY)
-    }
-
-    fun snapScale(rawScale: Float): Float {
-        val stepped = (rawScale / SCALE_STEP).roundToInt() * SCALE_STEP
-        return stepped.coerceIn(MIN_SCALE, MAX_SCALE)
-    }
+    fun snapDpToGrid(dp: Float): Float = (dp / GRID_STEP_DP).roundToInt() * GRID_STEP_DP
 
     fun snapOpacity(rawOpacity: Float): Float {
         val stepped = (rawOpacity / OPACITY_STEP).roundToInt() * OPACITY_STEP
@@ -172,5 +217,49 @@ object GridSnapper {
     fun snapTouchSplit(rawSplit: Float): Float {
         val stepped = (rawSplit / TOUCH_SPLIT_STEP).roundToInt() * TOUCH_SPLIT_STEP
         return stepped.coerceIn(MIN_TOUCH_SPLIT, MAX_TOUCH_SPLIT)
+    }
+
+    /**
+     * Converts a placement decoded from an old center-fraction profile into edge-anchored
+     * grid steps. New placements already carry grid steps and pass through unchanged.
+     */
+    fun normalizePlacement(placement: ControlPlacement): ControlPlacement {
+        val snappedScale = snapScale(placement.scale)
+        val sized = placement.copy(scale = snappedScale)
+        val legacyX = placement.xFraction
+        val legacyY = placement.yFraction
+        if (legacyX == null || legacyY == null) {
+            return sized.copy(
+                xFraction = null,
+                yFraction = null,
+                xSteps = placement.xSteps.coerceAtLeast(0),
+                bottomSteps = placement.bottomSteps.coerceAtLeast(0)
+            )
+        }
+
+        val refW = LEGACY_REFERENCE_WIDTH_DP
+        val refH = LEGACY_REFERENCE_HEIGHT_DP
+        val w = sized.effectiveWidthDp()
+        val h = sized.effectiveHeightDp()
+        val centerX = legacyX * refW
+        val centerY = legacyY * refH
+        val left = centerX - w / 2f
+        val top = centerY - h / 2f
+        val anchorRight = centerX > refW / 2f
+        val maxXSteps = floor((refW - w) / GRID_STEP_DP + 1e-4f).toInt().coerceAtLeast(0)
+        val maxBottomSteps = floor((refH - h) / GRID_STEP_DP + 1e-4f).toInt().coerceAtLeast(0)
+        val rawXSteps = if (anchorRight) {
+            (refW - left - w) / GRID_STEP_DP
+        } else {
+            left / GRID_STEP_DP
+        }
+        val rawBottomSteps = (refH - top - h) / GRID_STEP_DP
+        return sized.copy(
+            xFraction = null,
+            yFraction = null,
+            anchorRight = anchorRight,
+            xSteps = rawXSteps.roundToInt().coerceIn(0, maxXSteps),
+            bottomSteps = rawBottomSteps.roundToInt().coerceIn(0, maxBottomSteps)
+        )
     }
 }

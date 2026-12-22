@@ -7,8 +7,11 @@ import android.view.WindowManager
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.GridSnapper
+import com.example.model.resolveBoundsPx
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * Pure hit-testing, device aspect ratio, and fixed-canvas drag math shared by the in-app
@@ -56,15 +59,17 @@ object ControlDragHelper {
         controls.forEach { placement ->
             if (!placement.visible && placement.type != selectedControl) return@forEach
 
-            val cx = placement.xFraction * canvasWidthPx
-            val cy = placement.yFraction * canvasHeightPx
-            val visualHalfW = (placement.effectiveWidthDp() * effectiveScaleMultiplier * densityPx) / 2f
-            val visualHalfH = (placement.effectiveHeightDp() * effectiveScaleMultiplier * densityPx) / 2f
-            val hitHalfW = maxOf(visualHalfW, minHalfHitPx)
-            val hitHalfH = maxOf(visualHalfH, minHalfHitPx)
+            val bounds = placement.resolveBoundsPx(
+                canvasWidthPx = canvasWidthPx,
+                canvasHeightPx = canvasHeightPx,
+                density = densityPx,
+                scaleMultiplier = effectiveScaleMultiplier
+            )
+            val hitHalfW = maxOf(bounds.width / 2f, minHalfHitPx)
+            val hitHalfH = maxOf(bounds.height / 2f, minHalfHitPx)
 
-            val dx = abs(touchX - cx)
-            val dy = abs(touchY - cy)
+            val dx = abs(touchX - bounds.centerX)
+            val dy = abs(touchY - bounds.centerY)
             if (dx <= hitHalfW && dy <= hitHalfH) {
                 val normalizedDist = hypot(dx / hitHalfW, dy / hitHalfH)
                 val areaFactor = (placement.effectiveWidthDp() * placement.effectiveHeightDp()) / 20_000f
@@ -80,28 +85,55 @@ object ControlDragHelper {
         return bestCandidate
     }
 
+    /**
+     * Moves a placement by a pointer delta, snaps its edges to grid steps, and anchors it to
+     * the bottom of the canvas and to the closest horizontal edge.
+     */
     fun computeDraggedPlacement(
-        startXFraction: Float,
-        startYFraction: Float,
+        start: ControlPlacement,
         totalDeltaXPx: Float,
         totalDeltaYPx: Float,
         canvasWidthPx: Float,
         canvasHeightPx: Float,
-        gridRows: Int,
-        snapToGrid: Boolean
-    ): Pair<Float, Float> {
-        if (canvasWidthPx <= 0f || canvasHeightPx <= 0f) {
-            return startXFraction to startYFraction
-        }
-        val rawX = startXFraction + (totalDeltaXPx / canvasWidthPx)
-        val rawY = startYFraction + (totalDeltaYPx / canvasHeightPx)
-        return GridSnapper.snapPosition(
-            rawXFraction = rawX,
-            rawYFraction = rawY,
-            widthPx = canvasWidthPx,
-            heightPx = canvasHeightPx,
-            gridRows = gridRows,
-            enabled = snapToGrid
+        densityPx: Float,
+        effectiveScaleMultiplier: Float = 1f
+    ): ControlPlacement {
+        if (canvasWidthPx <= 0f || canvasHeightPx <= 0f || densityPx <= 0f) return start
+        val stepPx = GridSnapper.GRID_STEP_DP * densityPx * effectiveScaleMultiplier
+        if (stepPx <= 0f) return start
+
+        val bounds = start.resolveBoundsPx(
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = densityPx,
+            scaleMultiplier = effectiveScaleMultiplier
+        )
+        val wPx = bounds.width.toFloat()
+        val hPx = bounds.height.toFloat()
+        val maxLeft = (canvasWidthPx - wPx).coerceAtLeast(0f)
+        val maxTop = (canvasHeightPx - hPx).coerceAtLeast(0f)
+        val clampedLeft = (bounds.left + totalDeltaXPx).coerceIn(0f, maxLeft)
+        val clampedTop = (bounds.top + totalDeltaYPx).coerceIn(0f, maxTop)
+
+        val maxXSteps = floor(maxLeft / stepPx + 1e-4f).toInt().coerceAtLeast(0)
+        val maxBottomSteps = floor(maxTop / stepPx + 1e-4f).toInt().coerceAtLeast(0)
+        val centerX = clampedLeft + wPx / 2f
+        val anchorRight = centerX > canvasWidthPx / 2f
+        val xSteps = if (anchorRight) {
+            (canvasWidthPx - (clampedLeft + wPx)) / stepPx
+        } else {
+            clampedLeft / stepPx
+        }.roundToInt().coerceIn(0, maxXSteps)
+        val bottomSteps = ((canvasHeightPx - (clampedTop + hPx)) / stepPx)
+            .roundToInt()
+            .coerceIn(0, maxBottomSteps)
+
+        return start.copy(
+            xFraction = null,
+            yFraction = null,
+            anchorRight = anchorRight,
+            xSteps = xSteps,
+            bottomSteps = bottomSteps
         )
     }
 }

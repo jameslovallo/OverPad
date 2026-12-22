@@ -104,6 +104,7 @@ fun GamepadControlNode(
     isSelectedInEditor: Boolean = false,
     hapticsEnabled: Boolean = true,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+    renderScale: Float = 1f,
     onSettingsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -113,8 +114,8 @@ fun GamepadControlNode(
             target == ControlType.RIGHT_STICK ||
             target == ControlType.DPAD
     }
-    val widthDp = placement.effectiveWidthDp().dp
-    val heightDp = placement.effectiveHeightDp().dp
+    val widthDp = (placement.effectiveWidthDp() * renderScale).dp
+    val heightDp = (placement.effectiveHeightDp() * renderScale).dp
     val resolvedShape = placement.resolvedShape()
     val composeShape = resolvedShape.toComposeShape()
     val isToggleable = placement.toggleable && type.supportsToggle
@@ -156,7 +157,7 @@ fun GamepadControlNode(
                     (preset.category == PresetCategory.FPS || preset.fpsRightZoneEnabled)
                 ThumbstickWidget(
                     isLeft = type == ControlType.LEFT_STICK,
-                    scale = placement.scale,
+                    scale = placement.scale * renderScale,
                     interactive = interactive,
                     invertY = (type == ControlType.RIGHT_STICK && preset.invertRightY),
                     mouseLookMode = isFpsRightMouse,

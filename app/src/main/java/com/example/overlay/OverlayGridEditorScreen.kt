@@ -78,9 +78,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.model.ButtonShape
+import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
+import com.example.model.resolveBoundsPx
 import com.example.ui.gamepad.ControlDragHelper
 import com.example.ui.gamepad.GamepadControlNode
 import com.example.ui.screens.ControlGlyphBadge
@@ -111,7 +113,7 @@ fun OverlayGridEditorScreen(
         var selectedType by remember(preset.id) {
             mutableStateOf(preset.controls.firstOrNull { it.visible }?.type ?: ControlType.TRIGGER_RT)
         }
-        var activeDragPos by remember { mutableStateOf<Pair<ControlType, Pair<Float, Float>>?>(null) }
+        var activeDragPlacement by remember { mutableStateOf<ControlPlacement?>(null) }
         var toolbarDockedBottom by rememberSaveable { mutableStateOf(false) }
         var activeTab by rememberSaveable { mutableStateOf(OverlayEditorTab.CONTROL) }
         var showHiddenTray by rememberSaveable { mutableStateOf(false) }
@@ -134,7 +136,6 @@ fun OverlayGridEditorScreen(
         ) {
             val widthPx = with(density) { maxWidth.toPx() }
             val heightPx = with(density) { maxHeight.toPx() }
-            val gridCols = GridSnapper.computeGridColumns(preset.gridRows, widthPx, heightPx)
 
             val latestPreset by rememberUpdatedState(preset)
             val latestSelectedType by rememberUpdatedState(selectedType)
@@ -162,12 +163,12 @@ fun OverlayGridEditorScreen(
                             down.consume()
                             selectedType = hit.type
 
-                            val startX = hit.xFraction
-                            val startY = hit.yFraction
+                            val startPlacement = hit
                             var hasCrossedSlop = false
                             var releasedCleanly = false
-                            var lastCommitted = startX to startY
-                            activeDragPos = hit.type to lastCommitted
+                            var lastCommitted = startPlacement
+                            var currentPlacement = startPlacement
+                            activeDragPlacement = startPlacement
                             val touchSlopPx = viewConfiguration.touchSlop
 
                             try {
@@ -186,44 +187,29 @@ fun OverlayGridEditorScreen(
                                     }
                                     if (hasCrossedSlop) {
                                         val snapped = ControlDragHelper.computeDraggedPlacement(
-                                            startXFraction = startX,
-                                            startYFraction = startY,
+                                            start = startPlacement,
                                             totalDeltaXPx = totalDelta.x,
                                             totalDeltaYPx = totalDelta.y,
                                             canvasWidthPx = latestWidthPx,
                                             canvasHeightPx = latestHeightPx,
-                                            gridRows = latestPreset.gridRows,
-                                            snapToGrid = latestPreset.snapToGrid
+                                            densityPx = density.density,
+                                            effectiveScaleMultiplier = 1f
                                         )
-                                        activeDragPos = hit.type to snapped
+                                        currentPlacement = snapped
+                                        activeDragPlacement = snapped
                                         if (snapped != lastCommitted) {
                                             lastCommitted = snapped
-                                            latestOnUpdatePreset(
-                                                latestPreset.updatePlacement(
-                                                    latestPreset.placementFor(hit.type).copy(
-                                                        xFraction = snapped.first,
-                                                        yFraction = snapped.second
-                                                    )
-                                                )
-                                            )
+                                            latestOnUpdatePreset(latestPreset.updatePlacement(snapped))
                                         }
                                     }
                                 }
                             } finally {
                                 if (hasCrossedSlop) {
-                                    val finalPos = activeDragPos?.second ?: lastCommitted
-                                    latestOnUpdatePreset(
-                                        latestPreset.updatePlacement(
-                                            latestPreset.placementFor(hit.type).copy(
-                                                xFraction = finalPos.first,
-                                                yFraction = finalPos.second
-                                            )
-                                        )
-                                    )
+                                    latestOnUpdatePreset(latestPreset.updatePlacement(currentPlacement))
                                 } else if (releasedCleanly) {
                                     activeTab = OverlayEditorTab.CONTROL
                                 }
-                                activeDragPos = null
+                                activeDragPlacement = null
                             }
                         }
                     }
@@ -253,42 +239,49 @@ fun OverlayGridEditorScreen(
                             strokeWidth = 1.dp.toPx()
                         )
                     }
-                    val cols = GridSnapper.computeGridColumns(preset.gridRows, size.width, size.height)
-                    GridSnapper.gridLineFractions(cols).forEach { xFrac ->
-                        val xPx = xFrac * size.width
-                        val isCenter = abs(xFrac - 0.5f) < 0.0005f
-                        drawLine(
-                            color = gridColor.copy(
-                                alpha = when {
-                                    isCenter -> if (preset.snapToGrid) 0.30f else 0.16f
-                                    preset.snapToGrid -> 0.14f
-                                    else -> 0.06f
-                                }
-                            ),
-                            start = Offset(xPx, 0f),
-                            end = Offset(xPx, size.height),
-                            strokeWidth = if (isCenter) 1.5.dp.toPx() else 1.dp.toPx()
-                        )
+                    val stepPx = GridSnapper.GRID_STEP_DP.dp.toPx()
+                    if (stepPx > 0f) {
+                        val strokePx = 1.dp.toPx()
+                        var x = 0f
+                        while (x <= size.width / 2f + 0.5f) {
+                            drawLine(
+                                color = gridColor.copy(alpha = 0.14f),
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = strokePx
+                            )
+                            x += stepPx
+                        }
+                        var rightX = size.width
+                        while (rightX >= size.width / 2f - 0.5f) {
+                            drawLine(
+                                color = gridColor.copy(alpha = 0.14f),
+                                start = Offset(rightX, 0f),
+                                end = Offset(rightX, size.height),
+                                strokeWidth = strokePx
+                            )
+                            rightX -= stepPx
+                        }
+                        var y = size.height
+                        while (y >= -0.5f) {
+                            drawLine(
+                                color = gridColor.copy(alpha = 0.14f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = strokePx
+                            )
+                            y -= stepPx
+                        }
                     }
-                    GridSnapper.gridLineFractions(preset.gridRows).forEach { yFrac ->
-                        val yPx = yFrac * size.height
-                        val isCenter = abs(yFrac - 0.5f) < 0.0005f
-                        drawLine(
-                            color = gridColor.copy(
-                                alpha = when {
-                                    isCenter -> if (preset.snapToGrid) 0.30f else 0.16f
-                                    preset.snapToGrid -> 0.14f
-                                    else -> 0.06f
-                                }
-                            ),
-                            start = Offset(0f, yPx),
-                            end = Offset(size.width, yPx),
-                            strokeWidth = if (isCenter) 1.5.dp.toPx() else 1.dp.toPx()
+                    activeDragPlacement?.let { dragged ->
+                        val bounds = dragged.resolveBoundsPx(
+                            canvasWidthPx = size.width,
+                            canvasHeightPx = size.height,
+                            density = density.density,
+                            scaleMultiplier = 1f
                         )
-                    }
-                    activeDragPos?.second?.let { (dx, dy) ->
-                        val cx = dx * size.width
-                        val cy = dy * size.height
+                        val cx = bounds.centerX
+                        val cy = bounds.centerY
                         drawLine(
                             color = gridColor.copy(alpha = 0.44f),
                             start = Offset(cx, 0f),
@@ -311,22 +304,20 @@ fun OverlayGridEditorScreen(
 
                 preset.controls.forEach { placement ->
                     if (placement.visible || placement.type == selectedType) {
-                        val draggedCoords = if (activeDragPos?.first == placement.type) {
-                            activeDragPos!!.second
-                        } else null
-                        val renderX = draggedCoords?.first ?: placement.xFraction
-                        val renderY = draggedCoords?.second ?: placement.yFraction
-
-                        val wPx = with(density) { placement.effectiveWidthDp().dp.toPx() }
-                        val hPx = with(density) { placement.effectiveHeightDp().dp.toPx() }
-                        val offsetX = (renderX * widthPx - wPx / 2f).roundToInt()
-                        val offsetY = (renderY * heightPx - hPx / 2f).roundToInt()
+                        val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
+                            ?: placement
+                        val bounds = rendered.resolveBoundsPx(
+                            canvasWidthPx = widthPx,
+                            canvasHeightPx = heightPx,
+                            density = density.density,
+                            scaleMultiplier = 1f
+                        )
 
                         Box(
-                            modifier = Modifier.offset { IntOffset(offsetX, offsetY) }
+                            modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }
                         ) {
                             GamepadControlNode(
-                                placement = placement,
+                                placement = rendered,
                                 preset = preset,
                                 engine = null,
                                 interactive = false,
@@ -404,7 +395,7 @@ fun OverlayGridEditorScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            ValueBadge(text = "${(selectedPlacement.scale * 100).roundToInt()}%")
+                            ValueBadge(text = "${selectedPlacement.effectiveHeightDp().roundToInt()} dp")
                         }
 
                         Row(
@@ -620,6 +611,7 @@ fun OverlayGridEditorScreen(
                                                 )
                                             },
                                             valueRange = GridSnapper.MIN_SCALE..GridSnapper.MAX_SCALE,
+                                            steps = GridSnapper.SCALE_SLIDER_STEPS,
                                             colors = cleanExpressiveSliderColors(),
                                             modifier = Modifier.weight(1f)
                                         )
@@ -764,82 +756,23 @@ fun OverlayGridEditorScreen(
                             }
 
                             OverlayEditorTab.GRID -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "Snap to Grid",
-                                                style = MaterialTheme.typography.titleSmall
-                                            )
-                                            ValueBadge(text = "${preset.gridRows} × $gridCols")
-                                        }
-                                        Switch(
-                                            checked = preset.snapToGrid,
-                                            onCheckedChange = { onUpdatePreset(preset.copy(snapToGrid = it)) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "Grid",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = "Snaps to edges and bottom",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        FilledTonalIconButton(
-                                            onClick = {
-                                                val nextRows = (preset.gridRows - 1).coerceIn(
-                                                    GridSnapper.MIN_GRID_ROWS,
-                                                    GridSnapper.MAX_GRID_ROWS
-                                                )
-                                                onUpdatePreset(preset.copy(gridRows = nextRows))
-                                            },
-                                            enabled = preset.gridRows > GridSnapper.MIN_GRID_ROWS,
-                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                            ),
-                                            modifier = Modifier.size(40.dp)
-                                        ) {
-                                            Icon(Icons.Default.Remove, contentDescription = "Fewer grid rows", modifier = Modifier.size(18.dp))
-                                        }
-
-                                        Slider(
-                                            value = preset.gridRows.toFloat(),
-                                            onValueChange = { raw ->
-                                                val nextRows = raw.roundToInt().coerceIn(
-                                                    GridSnapper.MIN_GRID_ROWS,
-                                                    GridSnapper.MAX_GRID_ROWS
-                                                )
-                                                onUpdatePreset(preset.copy(gridRows = nextRows))
-                                            },
-                                            valueRange = GridSnapper.MIN_GRID_ROWS.toFloat()..GridSnapper.MAX_GRID_ROWS.toFloat(),
-                                            steps = GridSnapper.MAX_GRID_ROWS - GridSnapper.MIN_GRID_ROWS - 1,
-                                            colors = cleanExpressiveSliderColors(),
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        FilledTonalIconButton(
-                                            onClick = {
-                                                val nextRows = (preset.gridRows + 1).coerceIn(
-                                                    GridSnapper.MIN_GRID_ROWS,
-                                                    GridSnapper.MAX_GRID_ROWS
-                                                )
-                                                onUpdatePreset(preset.copy(gridRows = nextRows))
-                                            },
-                                            enabled = preset.gridRows < GridSnapper.MAX_GRID_ROWS,
-                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                            ),
-                                            modifier = Modifier.size(40.dp)
-                                        ) {
-                                            Icon(Icons.Default.Add, contentDescription = "More grid rows", modifier = Modifier.size(18.dp))
-                                        }
-                                    }
+                                    ValueBadge(text = "${GridSnapper.GRID_STEP_DP.roundToInt()} dp")
                                 }
                             }
                         }

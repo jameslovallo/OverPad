@@ -12,6 +12,7 @@ import com.example.model.ControlType
 import com.example.model.DefaultPresets
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
+import com.example.model.resolveBoundsPx
 import com.example.shizuku.ShizukuConnectionStage
 import com.example.shizuku.ShizukuStatus
 import com.example.ui.gamepad.calculateControlIconStackLayout
@@ -42,24 +43,22 @@ class OverPadEngineTest {
         assertEquals(4.0f, fps.fpsLookSensitivity, 0.001f)
         assertEquals(0.5f, fps.opacity, 0.001f)
         assertEquals(0.5f, fps.leftTouchSplit, 0.001f)
-        assertEquals(40, fps.gridRows)
         assertFalse(fps.placementFor(ControlType.LEFT_STICK).visible)
         assertFalse(fps.placementFor(ControlType.RIGHT_STICK).visible)
         assertTrue(fps.placementFor(ControlType.DPAD).visible)
         assertTrue(fps.placementFor(ControlType.TRIGGER_LT).visible)
         assertFalse(fps.placementFor(ControlType.TRIGGER_LT).toggleable)
-        assertEquals(ButtonShape.PILL, fps.placementFor(ControlType.TRIGGER_LT).shape)
+        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.TRIGGER_LT).resolvedShape())
         assertTrue(fps.placementFor(ControlType.TRIGGER_RT).visible)
-        assertEquals(1.8f, fps.placementFor(ControlType.TRIGGER_RT).scale, 0.001f)
-        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.TRIGGER_RT).shape)
-        assertEquals(ButtonShape.PILL, fps.placementFor(ControlType.BUTTON_A).shape)
-        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.SETTINGS).shape)
+        assertEquals(1.0f, fps.placementFor(ControlType.TRIGGER_RT).scale, 0.001f)
+        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.TRIGGER_RT).resolvedShape())
+        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.BUTTON_A).resolvedShape())
+        assertEquals(ButtonShape.CIRCLE, fps.placementFor(ControlType.SETTINGS).resolvedShape())
         assertTrue(fps.placementFor(ControlType.BUTTON_L3).toggleable)
 
         val xbox = DefaultPresets.consoleFull()
         assertEquals("XBOX", xbox.name)
         assertEquals("", xbox.description)
-        assertEquals(GridSnapper.DEFAULT_GRID_ROWS, xbox.gridRows)
         assertEquals(4.0f, xbox.fpsLookSensitivity, 0.001f)
         xbox.controls.forEach { placement ->
             assertTrue(placement.visible)
@@ -68,7 +67,12 @@ class OverPadEngineTest {
 
         DefaultPresets.all.forEach { preset ->
             preset.controls.forEach { placement ->
-                assertTrue(placement.scale in 0.5f..1.8f)
+                assertEquals(1.0f, placement.scale, 0.0001f)
+                assertEquals(ButtonShape.CIRCLE, placement.resolvedShape())
+                assertEquals(100f, placement.effectiveWidthDp(), 0.01f)
+                assertEquals(100f, placement.effectiveHeightDp(), 0.01f)
+                assertTrue(placement.xSteps >= 0)
+                assertTrue(placement.bottomSteps >= 0)
             }
         }
     }
@@ -300,28 +304,58 @@ class OverPadEngineTest {
     }
 
     @Test
-    fun gridSnapper_centersGridOnScreenCenterWithAspectProportionalColumns() {
-        assertEquals(36, GridSnapper.computeGridColumns(20, 1600f, 900f))
-        assertEquals(44, GridSnapper.computeGridColumns(20, 2000f, 900f))
-        assertEquals(27, GridSnapper.computeGridColumns(20, 1200f, 900f))
-
-        assertTrue(GridSnapper.gridLineFractions(20).any { kotlin.math.abs(it - 0.5f) < 0.0001f })
-        assertTrue(GridSnapper.gridLineFractions(27).any { kotlin.math.abs(it - 0.5f) < 0.0001f })
-        assertTrue(GridSnapper.gridLineFractions(15).any { kotlin.math.abs(it - 0.5f) < 0.0001f })
-
-        val (snappedX, snappedY) = GridSnapper.snapPosition(
-            rawXFraction = 0.505f,
-            rawYFraction = 0.495f,
-            widthPx = 1200f,
-            heightPx = 900f,
-            gridRows = 15,
-            enabled = true
-        )
-        assertEquals(0.50f, snappedX, 0.0001f)
-        assertEquals(0.50f, snappedY, 0.0001f)
-
-        assertEquals(1.25f, GridSnapper.snapScale(1.23f), 0.001f)
+    fun gridSnapper_usesPhysicalStepsForUniformSizingAndEdgeAnchors() {
+        assertEquals(4f, GridSnapper.GRID_STEP_DP, 0.0001f)
+        assertEquals(100f, GridSnapper.DEFAULT_CONTROL_SIZE_DP, 0.0001f)
+        assertEquals(1.0f, GridSnapper.snapScale(1.0f), 0.001f)
+        assertEquals(1.24f, GridSnapper.snapScale(1.23f), 0.001f)
+        assertEquals(0.48f, GridSnapper.snapScale(0.1f), 0.001f)
+        assertEquals(2.0f, GridSnapper.snapScale(5f), 0.001f)
+        assertEquals(100f, GridSnapper.controlSizeDp(1f), 0.001f)
         assertEquals(0.80f, GridSnapper.snapOpacity(0.79f), 0.001f)
+
+        // Right + bottom anchored control: edges land exactly on grid steps.
+        val anchored = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorRight = true,
+            xSteps = 5,
+            bottomSteps = 3,
+            scale = 1f
+        )
+        val bounds = anchored.resolveBoundsPx(
+            canvasWidthPx = 1000f,
+            canvasHeightPx = 500f,
+            density = 2f
+        )
+        assertEquals(200, bounds.width)
+        assertEquals(200, bounds.height)
+        assertEquals(1000 - 5 * 8 - 200, bounds.left)
+        assertEquals(500 - 3 * 8 - 200, bounds.top)
+
+        // A neighbor one control width closer to the bottom edge docks flush (no overlap).
+        val below = anchored.copy(bottomSteps = 3 + anchored.sizeSteps())
+        val belowBounds = below.resolveBoundsPx(1000f, 500f, 2f)
+        assertEquals(bounds.top, belowBounds.top + belowBounds.height)
+
+        // A neighbor one control width further inboard docks flush against the left edge.
+        val inboard = anchored.copy(xSteps = 5 + anchored.widthSteps())
+        val inboardBounds = inboard.resolveBoundsPx(1000f, 500f, 2f)
+        assertEquals(bounds.left, inboardBounds.left + inboardBounds.width)
+
+        // Legacy center-fraction profiles convert to edge-anchored steps.
+        val legacy = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            xFraction = 0.9f,
+            yFraction = 0.9f,
+            scale = 1.23f
+        )
+        val migrated = GridSnapper.normalizePlacement(legacy)
+        assertEquals(1.24f, migrated.scale, 0.001f)
+        assertTrue(migrated.anchorRight)
+        assertEquals(null, migrated.xFraction)
+        assertEquals(null, migrated.yFraction)
+        assertTrue(migrated.xSteps >= 0)
+        assertTrue(migrated.bottomSteps >= 0)
     }
 
     @Test
@@ -597,67 +631,82 @@ class OverPadEngineTest {
     }
 
     @Test
-    fun controlDragHelper_snapsAcrossGridStepsAndPrioritizesOverlappingSmallButtons() {
-        // 1. Continuous total-delta dragging crosses centered division intersections cleanly (2:1 -> 40 cols x 20 rows)
-        val startX = 0.20f
-        val startY = 0.50f
-        val widthPx = 2000f
-        val heightPx = 1000f
-        val gridRows = 20
+    fun controlDragHelper_snapsEdgesToGridStepsAndDocksControls() {
+        // Density 2 -> 4dp step = 8px; a 100dp control is 200px on a 2000x1000 canvas.
+        val start = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorRight = false,
+            xSteps = 10,
+            bottomSteps = 10
+        )
+        val moved = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = start,
+            totalDeltaXPx = 80f,
+            totalDeltaYPx = -40f,
+            canvasWidthPx = 2000f,
+            canvasHeightPx = 1000f,
+            densityPx = 2f
+        )
+        assertFalse(moved.anchorRight)
+        assertEquals(20, moved.xSteps)
+        assertEquals(15, moved.bottomSteps)
 
-        val smallMove = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
-            startXFraction = startX,
-            startYFraction = startY,
-            totalDeltaXPx = 55f,
+        val movedBounds = moved.resolveBoundsPx(2000f, 1000f, 2f)
+        assertEquals(0, movedBounds.left % 8)
+        assertEquals(0, movedBounds.top % 8)
+
+        // Dragging across the middle flips the anchor to the closest edge.
+        val rightSide = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = start,
+            totalDeltaXPx = 1400f,
             totalDeltaYPx = 0f,
-            canvasWidthPx = widthPx,
-            canvasHeightPx = heightPx,
-            gridRows = gridRows,
-            snapToGrid = true
+            canvasWidthPx = 2000f,
+            canvasHeightPx = 1000f,
+            densityPx = 2f
         )
-        assertEquals(0.225f, smallMove.first, 0.001f)
-        assertEquals(0.50f, smallMove.second, 0.001f)
+        assertTrue(rightSide.anchorRight)
 
-        val continuedMove = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
-            startXFraction = startX,
-            startYFraction = startY,
-            totalDeltaXPx = 200f,
-            totalDeltaYPx = -100f,
-            canvasWidthPx = widthPx,
-            canvasHeightPx = heightPx,
-            gridRows = gridRows,
-            snapToGrid = true
-        )
-        assertEquals(0.30f, continuedMove.first, 0.001f)
-        assertEquals(0.40f, continuedMove.second, 0.001f)
-
-        // 2. Scaled-down editor hit-testing keeps 48dp minimum target and lets small L3 win over adjacent large LEFT_STICK
+        // Hit testing uses anchored bounds. L3 sits directly next to LEFT_STICK.
         val preset = DefaultPresets.consoleFull()
             .let { base ->
-                base.updatePlacement(base.placementFor(ControlType.LEFT_STICK).copy(xFraction = 0.20f, yFraction = 0.60f, visible = true))
-                    .updatePlacement(base.placementFor(ControlType.BUTTON_L3).copy(xFraction = 0.26f, yFraction = 0.60f, visible = true))
+                base.updatePlacement(
+                    base.placementFor(ControlType.LEFT_STICK).copy(
+                        anchorRight = false,
+                        xSteps = 10,
+                        bottomSteps = 10,
+                        visible = true
+                    )
+                ).updatePlacement(
+                    base.placementFor(ControlType.BUTTON_L3).copy(
+                        anchorRight = false,
+                        xSteps = 35,
+                        bottomSteps = 10,
+                        visible = true
+                    )
+                )
             }
-
+        // Canvas 1000x500 px at density 2: xSteps 35 -> left 280, width 200, center 380.
+        // y bottomSteps 10 -> top 500 - 80 - 200 = 220, center 320.
         val hitL3 = com.example.ui.gamepad.ControlDragHelper.findHitControl(
-            touchX = 0.26f * 1000f,
-            touchY = 0.60f * 500f,
+            touchX = 380f,
+            touchY = 320f,
             controls = preset.controls,
             selectedControl = ControlType.LEFT_STICK,
             canvasWidthPx = 1000f,
             canvasHeightPx = 500f,
-            effectiveScaleMultiplier = 0.45f,
+            effectiveScaleMultiplier = 1f,
             densityPx = 2.0f
         )
         assertEquals(ControlType.BUTTON_L3, hitL3?.type)
 
         val hitStick = com.example.ui.gamepad.ControlDragHelper.findHitControl(
-            touchX = 0.16f * 1000f,
-            touchY = 0.60f * 500f,
+            touchX = 180f,
+            touchY = 320f,
             controls = preset.controls,
             selectedControl = ControlType.BUTTON_L3,
             canvasWidthPx = 1000f,
             canvasHeightPx = 500f,
-            effectiveScaleMultiplier = 0.45f,
+            effectiveScaleMultiplier = 1f,
             densityPx = 2.0f
         )
         assertEquals(ControlType.LEFT_STICK, hitStick?.type)
@@ -665,70 +714,65 @@ class OverPadEngineTest {
 
     @Test
     fun buttonShapeAndToggle_computeEffectiveDimensionsAndPreserveDefaults() {
-        // Face button A defaults to CIRCLE and toggleable = false
-        val defaultA = ControlPlacement(type = ControlType.BUTTON_A, xFraction = 0.8f, yFraction = 0.7f)
+        // Face button A defaults to CIRCLE at 100dp and toggleable = false
+        val defaultA = ControlPlacement(type = ControlType.BUTTON_A)
         assertEquals(ButtonShape.CIRCLE, defaultA.resolvedShape())
         assertFalse(defaultA.toggleable)
-        assertEquals(54f, defaultA.effectiveWidthDp(), 0.01f)
-        assertEquals(54f, defaultA.effectiveHeightDp(), 0.01f)
+        assertEquals(100f, defaultA.effectiveWidthDp(), 0.01f)
+        assertEquals(100f, defaultA.effectiveHeightDp(), 0.01f)
 
-        // Setting PILL on a face button expands width proportionally while keeping height
+        // PILL expands width on whole grid steps while keeping grid-aligned height
         val pillA = defaultA.copy(shape = ButtonShape.PILL, toggleable = true, scale = 1.5f)
         assertEquals(ButtonShape.PILL, pillA.resolvedShape())
         assertTrue(pillA.toggleable)
-        assertEquals(54f * 1.45f * 1.5f, pillA.effectiveWidthDp(), 0.01f)
-        assertEquals(54f * 1.5f, pillA.effectiveHeightDp(), 0.01f)
+        val pillHeightSteps = GridSnapper.controlSizeSteps(1.5f)
+        assertEquals(pillHeightSteps * 4f, pillA.effectiveHeightDp(), 0.01f)
+        assertEquals(GridSnapper.pillWidthSteps(pillHeightSteps) * 4f, pillA.effectiveWidthDp(), 0.01f)
 
-        // All buttons share the same 54dp base scaling across shapes (including triggers)
-        val buttonTypes = listOf(
-            ControlType.BUTTON_A, ControlType.BUTTON_B, ControlType.BUTTON_X, ControlType.BUTTON_Y,
-            ControlType.BUTTON_LB, ControlType.BUTTON_RB,
-            ControlType.TRIGGER_LT, ControlType.TRIGGER_RT,
-            ControlType.BUTTON_L3, ControlType.BUTTON_R3,
-            ControlType.BUTTON_BACK, ControlType.BUTTON_START,
-            ControlType.SETTINGS
-        )
-        buttonTypes.forEach { type ->
-            assertEquals(54f, type.baseWidthDp, 0.01f)
-            assertEquals(54f, type.baseHeightDp, 0.01f)
-            assertEquals(54f to 54f, type.sizeDpFor(ButtonShape.CIRCLE))
-            assertEquals(54f to 54f, type.sizeDpFor(ButtonShape.ROUNDED))
-            assertEquals(54f to 54f, type.sizeDpFor(ButtonShape.SQUARE))
-            assertEquals(54f * 1.45f to 54f, type.sizeDpFor(ButtonShape.PILL))
+        // Every control type shares the same 100dp default base size and circle default shape
+        val allTypes = ControlType.entries
+        allTypes.forEach { type ->
+            assertEquals(100f, type.baseWidthDp, 0.01f)
+            assertEquals(100f, type.baseHeightDp, 0.01f)
+            assertEquals(ButtonShape.CIRCLE, type.defaultShape)
+            assertEquals(100f to 100f, type.sizeDpFor(ButtonShape.CIRCLE))
+            assertEquals(100f to 100f, type.sizeDpFor(ButtonShape.ROUNDED))
+            assertEquals(100f to 100f, type.sizeDpFor(ButtonShape.SQUARE))
+            if (type.supportsShape) {
+                assertEquals(144f to 100f, type.sizeDpFor(ButtonShape.PILL))
+            } else {
+                assertEquals(100f to 100f, type.sizeDpFor(ButtonShape.PILL))
+            }
         }
 
         val squareRt = ControlPlacement(
             type = ControlType.TRIGGER_RT,
-            xFraction = 0.85f,
-            yFraction = 0.25f,
             shape = ButtonShape.SQUARE
         )
-        assertEquals(54f, squareRt.effectiveWidthDp(), 0.01f)
-        assertEquals(54f, squareRt.effectiveHeightDp(), 0.01f)
+        assertEquals(100f, squareRt.effectiveWidthDp(), 0.01f)
+        assertEquals(100f, squareRt.effectiveHeightDp(), 0.01f)
 
-        // D-Pad supports shape customization while toggleable remains false
+        // D-Pad has no custom sizing: same 100dp base, circle default, shape optional
         assertTrue(ControlType.DPAD.supportsShape)
         assertFalse(ControlType.DPAD.supportsToggle)
-        val defaultDpad = ControlPlacement(type = ControlType.DPAD, xFraction = 0.2f, yFraction = 0.6f)
+        val defaultDpad = ControlPlacement(type = ControlType.DPAD)
         assertEquals(ButtonShape.CIRCLE, defaultDpad.resolvedShape())
-        assertEquals(116f, defaultDpad.effectiveWidthDp(), 0.01f)
-        assertEquals(116f, defaultDpad.effectiveHeightDp(), 0.01f)
+        assertEquals(100f, defaultDpad.effectiveWidthDp(), 0.01f)
+        assertEquals(100f, defaultDpad.effectiveHeightDp(), 0.01f)
         val pillDpad = defaultDpad.copy(shape = ButtonShape.PILL)
         assertEquals(ButtonShape.PILL, pillDpad.resolvedShape())
-        assertEquals(116f * 1.45f, pillDpad.effectiveWidthDp(), 0.01f)
-        assertEquals(116f, pillDpad.effectiveHeightDp(), 0.01f)
+        assertEquals(144f, pillDpad.effectiveWidthDp(), 0.01f)
+        assertEquals(100f, pillDpad.effectiveHeightDp(), 0.01f)
 
-        // Non-shapeable sticks ignore shape overrides and stay square
+        // Non-shapeable sticks ignore shape overrides and stay square at 100dp
         val stick = ControlPlacement(
             type = ControlType.LEFT_STICK,
-            xFraction = 0.2f,
-            yFraction = 0.6f,
             shape = ButtonShape.PILL
         )
         assertFalse(ControlType.LEFT_STICK.supportsShape)
         assertFalse(ControlType.LEFT_STICK.supportsToggle)
-        assertEquals(112f, stick.effectiveWidthDp(), 0.01f)
-        assertEquals(112f, stick.effectiveHeightDp(), 0.01f)
+        assertEquals(100f, stick.effectiveWidthDp(), 0.01f)
+        assertEquals(100f, stick.effectiveHeightDp(), 0.01f)
     }
 
     @Test
@@ -739,7 +783,6 @@ class OverPadEngineTest {
                 name = "Arena Custom",
                 category = PresetCategory.CUSTOM,
                 isBuiltIn = false,
-                gridRows = 24,
                 opacity = 0.85f
             )
             .let { base ->
@@ -747,7 +790,7 @@ class OverPadEngineTest {
                     base.placementFor(ControlType.BUTTON_A).copy(
                         shape = ButtonShape.PILL,
                         toggleable = true,
-                        scale = 1.25f
+                        scale = 1.24f
                     )
                 )
             }
@@ -775,12 +818,11 @@ class OverPadEngineTest {
 
         val restoredCustom = decoded.presets.first { it.id == customPreset.id }
         assertEquals("Arena Custom", restoredCustom.name)
-        assertEquals(24, restoredCustom.gridRows)
         assertEquals(0.85f, restoredCustom.opacity, 0.001f)
         val restoredA = restoredCustom.placementFor(ControlType.BUTTON_A)
         assertEquals(ButtonShape.PILL, restoredA.shape)
         assertTrue(restoredA.toggleable)
-        assertEquals(1.25f, restoredA.scale, 0.001f)
+        assertEquals(1.24f, restoredA.scale, 0.001f)
 
         // Single-preset export roundtrip
         val singleJson = ProfileBackupCodec.encodeSinglePreset(customPreset, exportedAtEpochMs = 1700000000000L)

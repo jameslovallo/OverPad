@@ -88,6 +88,7 @@ import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.GridSnapper
+import com.example.model.resolveBoundsPx
 import com.example.ui.gamepad.ControlDragHelper
 import com.example.ui.gamepad.GamepadControlNode
 import com.example.xinput.TouchMouseLookFilter
@@ -116,13 +117,12 @@ fun LayoutEditorScreen(
     val selectedPlacement = preset.placementFor(selectedControl)
     val context = LocalContext.current
     val landscapeAspectRatio = remember(context) { ControlDragHelper.deviceLandscapeAspectRatio(context) }
-    val previewCols = GridSnapper.computeGridColumns(preset.gridRows, landscapeAspectRatio)
 
     var showDuplicateDialog by remember { mutableStateOf(false) }
     var duplicateName by remember { mutableStateOf("") }
     var showHiddenSheet by remember { mutableStateOf(false) }
     var activeSection by rememberSaveable { mutableStateOf(EditorSection.BUTTONS) }
-    var activeDragPos by remember { mutableStateOf<Pair<ControlType, Pair<Float, Float>>?>(null) }
+    var activeDragPlacement by remember { mutableStateOf<ControlPlacement?>(null) }
 
     val hiddenControls = remember(preset) {
         ControlType.entries
@@ -299,7 +299,6 @@ fun LayoutEditorScreen(
                     preset = preset,
                     selectedControl = selectedControl,
                     selectedPlacement = selectedPlacement,
-                    previewCols = previewCols,
                     antiDeadzone = antiDeadzone,
                     onSelectControl = onSelectControl,
                     onUpdateAntiDeadzone = onUpdateAntiDeadzone,
@@ -325,10 +324,9 @@ fun LayoutEditorScreen(
                             selectedControl = selectedControl,
                             selectedPlacement = selectedPlacement,
                             landscapeAspectRatio = landscapeAspectRatio,
-                            previewCols = previewCols,
-                            activeDragPos = activeDragPos,
+                            activeDragPlacement = activeDragPlacement,
                             hiddenControlsCount = hiddenControls.size,
-                            onDragPositionChanged = { activeDragPos = it },
+                            onDragPlacementChanged = { activeDragPlacement = it },
                             onSelectControl = onSelectControl,
                             onTapControlToInspect = { type -> activeSection = sectionForControl(type) },
                             onUpdatePreset = onUpdatePreset,
@@ -352,10 +350,9 @@ fun LayoutEditorScreen(
                         selectedControl = selectedControl,
                         selectedPlacement = selectedPlacement,
                         landscapeAspectRatio = landscapeAspectRatio,
-                        previewCols = previewCols,
-                        activeDragPos = activeDragPos,
+                        activeDragPlacement = activeDragPlacement,
                         hiddenControlsCount = hiddenControls.size,
-                        onDragPositionChanged = { activeDragPos = it },
+                        onDragPlacementChanged = { activeDragPlacement = it },
                         onSelectControl = onSelectControl,
                         onTapControlToInspect = { type -> activeSection = sectionForControl(type) },
                         onUpdatePreset = onUpdatePreset,
@@ -385,7 +382,6 @@ private fun EditorPagedContent(
     preset: ControllerPreset,
     selectedControl: ControlType,
     selectedPlacement: ControlPlacement,
-    previewCols: Int,
     antiDeadzone: Float,
     onSelectControl: (ControlType) -> Unit,
     onUpdateAntiDeadzone: (Float) -> Unit,
@@ -419,7 +415,6 @@ private fun EditorPagedContent(
                         preset = preset,
                         selectedControl = selectedControl,
                         selectedPlacement = selectedPlacement,
-                        previewCols = previewCols,
                         antiDeadzone = antiDeadzone,
                         onSelectControl = onSelectControl,
                         onUpdateAntiDeadzone = onUpdateAntiDeadzone,
@@ -442,7 +437,6 @@ private fun EditorSectionContent(
     preset: ControllerPreset,
     selectedControl: ControlType,
     selectedPlacement: ControlPlacement,
-    previewCols: Int,
     antiDeadzone: Float,
     onSelectControl: (ControlType) -> Unit,
     onUpdateAntiDeadzone: (Float) -> Unit,
@@ -464,7 +458,6 @@ private fun EditorSectionContent(
 
         EditorSection.CANVAS -> CanvasPanel(
             preset = preset,
-            previewCols = previewCols,
             onUpdatePreset = onUpdatePreset
         )
     }
@@ -476,10 +469,9 @@ private fun EditorCanvasStage(
     selectedControl: ControlType,
     selectedPlacement: ControlPlacement,
     landscapeAspectRatio: Float,
-    previewCols: Int,
-    activeDragPos: Pair<ControlType, Pair<Float, Float>>?,
+    activeDragPlacement: ControlPlacement?,
     hiddenControlsCount: Int,
-    onDragPositionChanged: (Pair<ControlType, Pair<Float, Float>>?) -> Unit,
+    onDragPlacementChanged: (ControlPlacement?) -> Unit,
     onSelectControl: (ControlType) -> Unit,
     onTapControlToInspect: (ControlType) -> Unit,
     onUpdatePreset: (ControllerPreset) -> Unit,
@@ -522,20 +514,20 @@ private fun EditorCanvasStage(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = if (preset.snapToGrid) "${preset.gridRows}×$previewCols" else "Free",
+                                text = "${GridSnapper.GRID_STEP_DP.roundToInt()} dp grid",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
 
-                    val displayCoords = if (activeDragPos?.first == selectedControl) {
-                        activeDragPos.second
-                    } else {
-                        selectedPlacement.xFraction to selectedPlacement.yFraction
-                    }
+                    val displayPlacement = activeDragPlacement?.takeIf { it.type == selectedControl }
+                        ?: selectedPlacement
+                    val sideLabel = if (displayPlacement.anchorRight) "R" else "L"
+                    val xDp = (displayPlacement.xSteps * GridSnapper.GRID_STEP_DP).roundToInt()
+                    val bottomDp = (displayPlacement.bottomSteps * GridSnapper.GRID_STEP_DP).roundToInt()
                     Text(
-                        text = "${"%.2f".format(displayCoords.first)}, ${"%.2f".format(displayCoords.second)}",
+                        text = "$sideLabel $xDp · B $bottomDp dp",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -598,7 +590,7 @@ private fun EditorCanvasStage(
                 val latestOnSelectControl by rememberUpdatedState(onSelectControl)
                 val latestOnTapControlToInspect by rememberUpdatedState(onTapControlToInspect)
                 val latestOnUpdatePreset by rememberUpdatedState(onUpdatePreset)
-                val latestOnDragPositionChanged by rememberUpdatedState(onDragPositionChanged)
+                val latestOnDragPlacementChanged by rememberUpdatedState(onDragPlacementChanged)
 
                 Box(
                     modifier = Modifier
@@ -620,13 +612,12 @@ private fun EditorCanvasStage(
                                 down.consume()
                                 latestOnSelectControl(hit.type)
 
-                                val startX = hit.xFraction
-                                val startY = hit.yFraction
+                                val startPlacement = hit
                                 var hasCrossedSlop = false
                                 var releasedCleanly = false
-                                var lastCommitted = startX to startY
-                                var currentDragPos = lastCommitted
-                                latestOnDragPositionChanged(hit.type to lastCommitted)
+                                var lastCommitted = startPlacement
+                                var currentPlacement = startPlacement
+                                latestOnDragPlacementChanged(startPlacement)
                                 val touchSlopPx = viewConfiguration.touchSlop
 
                                 try {
@@ -645,44 +636,29 @@ private fun EditorCanvasStage(
                                         }
                                         if (hasCrossedSlop) {
                                             val snapped = ControlDragHelper.computeDraggedPlacement(
-                                                startXFraction = startX,
-                                                startYFraction = startY,
+                                                start = startPlacement,
                                                 totalDeltaXPx = totalDelta.x,
                                                 totalDeltaYPx = totalDelta.y,
                                                 canvasWidthPx = latestWidthPx,
                                                 canvasHeightPx = latestHeightPx,
-                                                gridRows = latestPreset.gridRows,
-                                                snapToGrid = latestPreset.snapToGrid
+                                                densityPx = density.density,
+                                                effectiveScaleMultiplier = latestCanvasScale
                                             )
-                                            currentDragPos = snapped
-                                            latestOnDragPositionChanged(hit.type to snapped)
+                                            currentPlacement = snapped
+                                            latestOnDragPlacementChanged(snapped)
                                             if (snapped != lastCommitted) {
                                                 lastCommitted = snapped
-                                                latestOnUpdatePreset(
-                                                    latestPreset.updatePlacement(
-                                                        latestPreset.placementFor(hit.type).copy(
-                                                            xFraction = snapped.first,
-                                                            yFraction = snapped.second
-                                                        )
-                                                    )
-                                                )
+                                                latestOnUpdatePreset(latestPreset.updatePlacement(snapped))
                                             }
                                         }
                                     }
                                 } finally {
                                     if (hasCrossedSlop) {
-                                        latestOnUpdatePreset(
-                                            latestPreset.updatePlacement(
-                                                latestPreset.placementFor(hit.type).copy(
-                                                    xFraction = currentDragPos.first,
-                                                    yFraction = currentDragPos.second
-                                                )
-                                            )
-                                        )
+                                        latestOnUpdatePreset(latestPreset.updatePlacement(currentPlacement))
                                     } else if (releasedCleanly) {
                                         latestOnTapControlToInspect(hit.type)
                                     }
-                                    latestOnDragPositionChanged(null)
+                                    latestOnDragPlacementChanged(null)
                                 }
                             }
                         }
@@ -712,42 +688,50 @@ private fun EditorCanvasStage(
                                 strokeWidth = 1.dp.toPx()
                             )
                         }
-                        val cols = GridSnapper.computeGridColumns(preset.gridRows, size.width, size.height)
-                        GridSnapper.gridLineFractions(cols).forEach { xFrac ->
-                            val xPx = xFrac * size.width
-                            val isCenter = abs(xFrac - 0.5f) < 0.0005f
-                            drawLine(
-                                color = gridColor.copy(
-                                    alpha = when {
-                                        isCenter -> if (preset.snapToGrid) 0.28f else 0.14f
-                                        preset.snapToGrid -> 0.12f
-                                        else -> 0.05f
-                                    }
-                                ),
-                                start = Offset(xPx, 0f),
-                                end = Offset(xPx, size.height),
-                                strokeWidth = if (isCenter) 1.25.dp.toPx() else 0.75.dp.toPx()
-                            )
+                        val stepPx = GridSnapper.GRID_STEP_DP.dp.toPx() * canvasScale
+                        if (stepPx > 0f) {
+                            val lineAlpha = if (preset.controls.isEmpty()) 0f else 0.14f
+                            val strokePx = 0.75.dp.toPx()
+                            var x = 0f
+                            while (x <= size.width / 2f + 0.5f) {
+                                drawLine(
+                                    color = gridColor.copy(alpha = lineAlpha),
+                                    start = Offset(x, 0f),
+                                    end = Offset(x, size.height),
+                                    strokeWidth = strokePx
+                                )
+                                x += stepPx
+                            }
+                            var rightX = size.width
+                            while (rightX >= size.width / 2f - 0.5f) {
+                                drawLine(
+                                    color = gridColor.copy(alpha = lineAlpha),
+                                    start = Offset(rightX, 0f),
+                                    end = Offset(rightX, size.height),
+                                    strokeWidth = strokePx
+                                )
+                                rightX -= stepPx
+                            }
+                            var y = size.height
+                            while (y >= -0.5f) {
+                                drawLine(
+                                    color = gridColor.copy(alpha = lineAlpha),
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = strokePx
+                                )
+                                y -= stepPx
+                            }
                         }
-                        GridSnapper.gridLineFractions(preset.gridRows).forEach { yFrac ->
-                            val yPx = yFrac * size.height
-                            val isCenter = abs(yFrac - 0.5f) < 0.0005f
-                            drawLine(
-                                color = gridColor.copy(
-                                    alpha = when {
-                                        isCenter -> if (preset.snapToGrid) 0.28f else 0.14f
-                                        preset.snapToGrid -> 0.12f
-                                        else -> 0.05f
-                                    }
-                                ),
-                                start = Offset(0f, yPx),
-                                end = Offset(size.width, yPx),
-                                strokeWidth = if (isCenter) 1.25.dp.toPx() else 0.75.dp.toPx()
+                        activeDragPlacement?.let { dragged ->
+                            val bounds = dragged.resolveBoundsPx(
+                                canvasWidthPx = size.width,
+                                canvasHeightPx = size.height,
+                                density = density.density,
+                                scaleMultiplier = canvasScale
                             )
-                        }
-                        activeDragPos?.second?.let { (dx, dy) ->
-                            val cx = dx * size.width
-                            val cy = dy * size.height
+                            val cx = bounds.centerX
+                            val cy = bounds.centerY
                             drawLine(
                                 color = gridColor.copy(alpha = 0.42f),
                                 start = Offset(cx, 0f),
@@ -791,27 +775,25 @@ private fun EditorCanvasStage(
 
                     preset.controls.forEach { placement ->
                         if (placement.visible || placement.type == selectedControl) {
-                            val draggedCoords = if (activeDragPos?.first == placement.type) {
-                                activeDragPos.second
-                            } else null
-                            val renderX = draggedCoords?.first ?: placement.xFraction
-                            val renderY = draggedCoords?.second ?: placement.yFraction
-
-                            val effectivePlacement = placement.copy(scale = placement.scale * canvasScale)
-                            val wPx = with(density) { effectivePlacement.effectiveWidthDp().dp.toPx() }
-                            val hPx = with(density) { effectivePlacement.effectiveHeightDp().dp.toPx() }
-                            val offsetX = (renderX * widthPx - wPx / 2f).roundToInt()
-                            val offsetY = (renderY * heightPx - hPx / 2f).roundToInt()
+                            val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
+                                ?: placement
+                            val bounds = rendered.resolveBoundsPx(
+                                canvasWidthPx = widthPx,
+                                canvasHeightPx = heightPx,
+                                density = density.density,
+                                scaleMultiplier = canvasScale
+                            )
 
                             Box(
-                                modifier = Modifier.offset { IntOffset(offsetX, offsetY) }
+                                modifier = Modifier.offset { IntOffset(bounds.left, bounds.top) }
                             ) {
                                 GamepadControlNode(
-                                    placement = effectivePlacement,
+                                    placement = rendered,
                                     preset = preset,
                                     engine = null,
                                     interactive = false,
-                                    isSelectedInEditor = selectedControl == placement.type
+                                    isSelectedInEditor = selectedControl == placement.type,
+                                    renderScale = canvasScale
                                 )
                             }
                         }
