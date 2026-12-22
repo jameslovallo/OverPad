@@ -479,6 +479,7 @@ private fun EditorCanvasStage(
     onOpenHiddenControls: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var selectedGroup by remember(preset.id) { mutableStateOf<Set<ControlType>>(emptySet()) }
     var marqueeRect by remember { mutableStateOf<Rect?>(null) }
     var dragCursor by remember { mutableStateOf<Offset?>(null) }
@@ -599,7 +600,11 @@ private fun EditorCanvasStage(
             ) {
                 val widthPx = with(density) { maxWidth.toPx() }
                 val heightPx = with(density) { maxHeight.toPx() }
-                val canvasScale = (maxWidth / 760.dp).coerceIn(0.45f, 0.95f)
+                val canvasScale = ControlDragHelper.editorPreviewScale(
+                    context = context,
+                    canvasWidthPx = widthPx,
+                    canvasHeightPx = heightPx
+                )
 
                 val latestPreset by rememberUpdatedState(preset)
                 val latestSelectedControl by rememberUpdatedState(selectedControl)
@@ -730,7 +735,10 @@ private fun EditorCanvasStage(
                                                     canvasWidthPx = latestWidthPx,
                                                     canvasHeightPx = latestHeightPx,
                                                     densityPx = density.density,
-                                                    effectiveScaleMultiplier = latestCanvasScale
+                                                    effectiveScaleMultiplier = latestCanvasScale,
+                                                    neighbors = latestPreset.controls.filter {
+                                                        it.visible && it.type != hit.type
+                                                    }
                                                 )
                                             } else {
                                                 mapOf(
@@ -741,7 +749,10 @@ private fun EditorCanvasStage(
                                                         canvasWidthPx = latestWidthPx,
                                                         canvasHeightPx = latestHeightPx,
                                                         densityPx = density.density,
-                                                        effectiveScaleMultiplier = latestCanvasScale
+                                                        effectiveScaleMultiplier = latestCanvasScale,
+                                                        neighbors = latestPreset.controls.filter {
+                                                            it.visible && it.type != hit.type
+                                                        }
                                                     )
                                                 )
                                             }

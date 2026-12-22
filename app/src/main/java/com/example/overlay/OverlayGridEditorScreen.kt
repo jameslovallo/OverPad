@@ -273,7 +273,10 @@ fun OverlayGridEditorScreen(
                                                 canvasWidthPx = latestWidthPx,
                                                 canvasHeightPx = latestHeightPx,
                                                 densityPx = density.density,
-                                                effectiveScaleMultiplier = 1f
+                                                effectiveScaleMultiplier = 1f,
+                                                neighbors = latestPreset.controls.filter {
+                                                    it.visible && it.type != hit.type
+                                                }
                                             )
                                         } else {
                                             mapOf(
@@ -284,7 +287,10 @@ fun OverlayGridEditorScreen(
                                                     canvasWidthPx = latestWidthPx,
                                                     canvasHeightPx = latestHeightPx,
                                                     densityPx = density.density,
-                                                    effectiveScaleMultiplier = 1f
+                                                    effectiveScaleMultiplier = 1f,
+                                                    neighbors = latestPreset.controls.filter {
+                                                        it.visible && it.type != hit.type
+                                                    }
                                                 )
                                             )
                                         }

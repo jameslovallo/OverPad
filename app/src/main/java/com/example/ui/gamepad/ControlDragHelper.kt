@@ -19,9 +19,9 @@ import kotlin.math.roundToInt
  */
 object ControlDragHelper {
 
-    fun deviceLandscapeAspectRatio(context: Context): Float {
+    private fun windowBoundsPx(context: Context): Pair<Float, Float> {
         val windowManager = context.getSystemService(WindowManager::class.java)
-        val (w, h) = if (windowManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        return if (windowManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val bounds = windowManager.maximumWindowMetrics.bounds
             bounds.width().toFloat() to bounds.height().toFloat()
         } else if (windowManager != null) {
@@ -33,11 +33,49 @@ object ControlDragHelper {
             val metrics = context.resources.displayMetrics
             metrics.widthPixels.toFloat() to metrics.heightPixels.toFloat()
         }
+    }
+
+    fun deviceLandscapeAspectRatio(context: Context): Float {
+        val (w, h) = windowBoundsPx(context)
         return if (w > 0f && h > 0f) {
             (maxOf(w, h) / minOf(w, h)).coerceIn(1.25f, 2.60f)
         } else {
             16f / 9f
         }
+    }
+
+    /**
+     * Scale for an in-app preview canvas so controls keep the same size they have on the
+     * real landscape overlay. The canvas fits within the device landscape screen bounds.
+     */
+    fun editorPreviewScale(
+        canvasWidthPx: Float,
+        canvasHeightPx: Float,
+        screenWidthPx: Float,
+        screenHeightPx: Float
+    ): Float {
+        if (
+            canvasWidthPx <= 0f ||
+            canvasHeightPx <= 0f ||
+            screenWidthPx <= 0f ||
+            screenHeightPx <= 0f
+        ) {
+            return 1f
+        }
+        val screenLandscapeWidth = maxOf(screenWidthPx, screenHeightPx)
+        val screenLandscapeHeight = minOf(screenWidthPx, screenHeightPx)
+        val widthRatio = canvasWidthPx / screenLandscapeWidth
+        val heightRatio = canvasHeightPx / screenLandscapeHeight
+        return minOf(widthRatio, heightRatio).coerceIn(0.1f, 1f)
+    }
+
+    fun editorPreviewScale(
+        context: Context,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float
+    ): Float {
+        val (screenW, screenH) = windowBoundsPx(context)
+        return editorPreviewScale(canvasWidthPx, canvasHeightPx, screenW, screenH)
     }
 
     fun findHitControl(
@@ -178,7 +216,8 @@ object ControlDragHelper {
             canvasWidthPx = canvasWidthPx,
             canvasHeightPx = canvasHeightPx,
             densityPx = densityPx,
-            effectiveScaleMultiplier = effectiveScaleMultiplier
+            effectiveScaleMultiplier = effectiveScaleMultiplier,
+            neighbors = starts.filter { it.type != leaderType }
         )
         val leaderStartBounds = startBoundsByType.getValue(leaderType)
         val leaderNewBounds = leaderSnapped.resolveBoundsPx(
@@ -301,11 +340,26 @@ object ControlDragHelper {
         return best ?: start
     }
 
+    private fun sharesVerticalEdge(a: ControlPixelBounds, b: ControlPixelBounds, tolerancePx: Float = 2f): Boolean {
+        val overlap = minOf(a.top + a.height, b.top + b.height) - maxOf(a.top, b.top)
+        if (overlap <= tolerancePx) return false
+        return abs(a.left - (b.left + b.width)) <= tolerancePx ||
+            abs(b.left - (a.left + a.width)) <= tolerancePx
+    }
+
+    private fun sharesHorizontalEdge(a: ControlPixelBounds, b: ControlPixelBounds, tolerancePx: Float = 2f): Boolean {
+        val overlap = minOf(a.left + a.width, b.left + b.width) - maxOf(a.left, b.left)
+        if (overlap <= tolerancePx) return false
+        return abs(a.top - (b.top + b.height)) <= tolerancePx ||
+            abs(b.top - (a.top + a.height)) <= tolerancePx
+    }
+
     /**
      * Moves a placement by a pointer delta, snaps its edges to grid steps, and anchors it to
      * the closest horizontal edge, the nearest vertical edge (bottom or top), or the screen
      * center when the control is dragged near the center line. Center offsets are signed:
-     * positive moves right and down from the center.
+     * positive moves right and down from the center. A control can also stay on a center
+     * grid away from the center line when that grid lines up flush with a neighbor.
      */
     fun computeDraggedPlacement(
         start: ControlPlacement,
@@ -314,7 +368,8 @@ object ControlDragHelper {
         canvasWidthPx: Float,
         canvasHeightPx: Float,
         densityPx: Float,
-        effectiveScaleMultiplier: Float = 1f
+        effectiveScaleMultiplier: Float = 1f,
+        neighbors: List<ControlPlacement> = emptyList()
     ): ControlPlacement {
         if (canvasWidthPx <= 0f || canvasHeightPx <= 0f || densityPx <= 0f) return start
         val stepPx = GridSnapper.GRID_STEP_DP * densityPx * effectiveScaleMultiplier
@@ -332,6 +387,20 @@ object ControlDragHelper {
         val maxTop = (canvasHeightPx - hPx).coerceAtLeast(0f)
         val clampedLeft = (bounds.left + totalDeltaXPx).coerceIn(0f, maxLeft)
         val clampedTop = (bounds.top + totalDeltaYPx).coerceIn(0f, maxTop)
+        val neighborBounds = if (neighbors.isEmpty()) {
+            emptyList()
+        } else {
+            neighbors
+                .filter { it.type != start.type }
+                .map {
+                    it.resolveBoundsPx(
+                        canvasWidthPx = canvasWidthPx,
+                        canvasHeightPx = canvasHeightPx,
+                        density = densityPx,
+                        scaleMultiplier = effectiveScaleMultiplier
+                    )
+                }
+        }
 
         val centerAnchorRadiusPx = GridSnapper.CENTER_ANCHOR_RADIUS_STEPS * stepPx
         val centerSnapRadiusPx = GridSnapper.CENTER_SNAP_RADIUS_STEPS * stepPx
@@ -340,18 +409,28 @@ object ControlDragHelper {
 
         val centerX = clampedLeft + wPx / 2f
         val offsetXFromCenter = centerX - canvasWidthPx / 2f
-        val anchorCenterX = abs(offsetXFromCenter) <= centerAnchorRadiusPx
+        val centerXSteps = if (abs(offsetXFromCenter) <= centerSnapRadiusPx) {
+            0
+        } else {
+            (offsetXFromCenter / stepPx)
+                .roundToInt()
+                .coerceIn(-maxCenterXSteps, maxCenterXSteps)
+        }
+        val centerXCandidate = ControlPixelBounds(
+            left = (canvasWidthPx / 2f + centerXSteps * stepPx - wPx / 2f).roundToInt(),
+            top = clampedTop.roundToInt(),
+            width = wPx.roundToInt(),
+            height = hPx.roundToInt()
+        )
+        val centerXAttachesByEdge = neighborBounds.any { neighbor ->
+            sharesVerticalEdge(centerXCandidate, neighbor)
+        }
+        val anchorCenterX = abs(offsetXFromCenter) <= centerAnchorRadiusPx || centerXAttachesByEdge
         val anchorRight: Boolean
         val xSteps: Int
         if (anchorCenterX) {
             anchorRight = false
-            xSteps = if (abs(offsetXFromCenter) <= centerSnapRadiusPx) {
-                0
-            } else {
-                (offsetXFromCenter / stepPx)
-                    .roundToInt()
-                    .coerceIn(-maxCenterXSteps, maxCenterXSteps)
-            }
+            xSteps = centerXSteps
         } else {
             anchorRight = centerX > canvasWidthPx / 2f
             val maxXSteps = floor(maxLeft / stepPx + 1e-4f).toInt().coerceAtLeast(0)
@@ -364,18 +443,28 @@ object ControlDragHelper {
 
         val centerY = clampedTop + hPx / 2f
         val offsetYFromCenter = centerY - canvasHeightPx / 2f
-        val anchorCenterY = abs(offsetYFromCenter) <= centerAnchorRadiusPx
+        val centerYSteps = if (abs(offsetYFromCenter) <= centerSnapRadiusPx) {
+            0
+        } else {
+            (offsetYFromCenter / stepPx)
+                .roundToInt()
+                .coerceIn(-maxCenterYSteps, maxCenterYSteps)
+        }
+        val centerYCandidate = ControlPixelBounds(
+            left = clampedLeft.roundToInt(),
+            top = (canvasHeightPx / 2f + centerYSteps * stepPx - hPx / 2f).roundToInt(),
+            width = wPx.roundToInt(),
+            height = hPx.roundToInt()
+        )
+        val centerYAttachesByEdge = neighborBounds.any { neighbor ->
+            sharesHorizontalEdge(centerYCandidate, neighbor)
+        }
+        val anchorCenterY = abs(offsetYFromCenter) <= centerAnchorRadiusPx || centerYAttachesByEdge
         val anchorTop: Boolean
         val verticalSteps: Int
         if (anchorCenterY) {
             anchorTop = false
-            verticalSteps = if (abs(offsetYFromCenter) <= centerSnapRadiusPx) {
-                0
-            } else {
-                (offsetYFromCenter / stepPx)
-                    .roundToInt()
-                    .coerceIn(-maxCenterYSteps, maxCenterYSteps)
-            }
+            verticalSteps = centerYSteps
         } else {
             anchorTop = centerY < canvasHeightPx / 2f
             val maxVerticalSteps = floor(maxTop / stepPx + 1e-4f).toInt().coerceAtLeast(0)

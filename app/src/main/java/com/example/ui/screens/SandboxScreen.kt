@@ -186,7 +186,11 @@ fun SandboxScreen(
                     ) {
                         val widthPx = with(density) { maxWidth.toPx() }
                         val heightPx = with(density) { maxHeight.toPx() }
-                        val canvasScale = (maxWidth / 760.dp).coerceIn(0.45f, 0.95f)
+                        val canvasScale = ControlDragHelper.editorPreviewScale(
+                            context = context,
+                            canvasWidthPx = widthPx,
+                            canvasHeightPx = heightPx
+                        )
 
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             drawLine(

@@ -822,6 +822,89 @@ class OverPadEngineTest {
     }
 
     @Test
+    fun controlDragHelper_snapsHorizontallyBesideCenterAnchoredControl() {
+        // Density 2 -> 16px step, 48dp control is 96px on a 1000x1000 canvas.
+        val centered = ControlPlacement(
+            type = ControlType.BUTTON_A,
+            anchorCenterX = true,
+            xSteps = 0,
+            bottomSteps = 10
+        )
+        val centeredBounds = centered.resolveBoundsPx(1000f, 1000f, 2f)
+        assertEquals(452, centeredBounds.left)
+
+        val side = ControlPlacement(
+            type = ControlType.BUTTON_B,
+            anchorRight = false,
+            xSteps = 10,
+            bottomSteps = 10
+        )
+        val moved = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
+            start = side,
+            totalDeltaXPx = 388f,
+            totalDeltaYPx = 0f,
+            canvasWidthPx = 1000f,
+            canvasHeightPx = 1000f,
+            densityPx = 2f,
+            neighbors = listOf(centered)
+        )
+        val movedBounds = moved.resolveBoundsPx(1000f, 1000f, 2f)
+        assertEquals(centeredBounds.left + centeredBounds.width, movedBounds.left)
+        assertEquals(centeredBounds.top, movedBounds.top)
+        assertTrue(moved.anchorCenterX)
+        assertEquals(6, moved.xSteps)
+        val flush = ControlEdgeFlush.between(
+            bounds = movedBounds,
+            canvasWidthPx = 1000f,
+            canvasHeightPx = 1000f,
+            neighbors = listOf(centeredBounds, movedBounds)
+        )
+        assertTrue(flush.left)
+        assertTrue(flush.grouped)
+    }
+
+    @Test
+    fun editorPreviewScale_matchesCanvasToRealLandscapeScreen() {
+        // Landscape phone screen 2400x1080: a 656x298 canvas is about 27% of the screen.
+        val phoneScale = com.example.ui.gamepad.ControlDragHelper.editorPreviewScale(
+            canvasWidthPx = 656f,
+            canvasHeightPx = 298f,
+            screenWidthPx = 2400f,
+            screenHeightPx = 1080f
+        )
+        assertEquals(656f / 2400f, phoneScale, 0.0001f)
+
+        // Portrait window metrics still use the landscape width as the reference.
+        val portraitMetricsScale = com.example.ui.gamepad.ControlDragHelper.editorPreviewScale(
+            canvasWidthPx = 656f,
+            canvasHeightPx = 298f,
+            screenWidthPx = 1080f,
+            screenHeightPx = 2400f
+        )
+        assertEquals(phoneScale, portraitMetricsScale, 0.0001f)
+
+        // A larger tablet screen scales the same canvas down more.
+        val tabletScale = com.example.ui.gamepad.ControlDragHelper.editorPreviewScale(
+            canvasWidthPx = 656f,
+            canvasHeightPx = 298f,
+            screenWidthPx = 2560f,
+            screenHeightPx = 1600f
+        )
+        assertTrue(tabletScale < phoneScale)
+
+        assertEquals(
+            1f,
+            com.example.ui.gamepad.ControlDragHelper.editorPreviewScale(
+                canvasWidthPx = 0f,
+                canvasHeightPx = 0f,
+                screenWidthPx = 1000f,
+                screenHeightPx = 500f
+            ),
+            0.0001f
+        )
+    }
+
+    @Test
     fun controlEdgeFlush_squaresCornersOnDockedEdges() {
         val corner = ControlPlacement(
             type = ControlType.BUTTON_A,
