@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
@@ -98,7 +99,6 @@ enum class OverPadRoute(
     SETTINGS("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
 }
 
-private const val ROUTE_EDITOR = "editor"
 private const val ROUTE_SANDBOX = "sandbox"
 
 class MainActivity : ComponentActivity() {
@@ -188,6 +188,7 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
         }
     }
 
+    var showEditorOverlay by rememberSaveable { mutableStateOf(false) }
     var showOnboardingManually by rememberSaveable { mutableStateOf(false) }
     var dismissedInitialOnboarding by rememberSaveable { mutableStateOf(false) }
     val shouldAutoShowOnboarding =
@@ -231,11 +232,7 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = if (currentRoute == ROUTE_EDITOR) {
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                } else {
-                    WindowInsets.safeDrawing
-                },
+                contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (showTopLevelNav && !useNavigationRail) {
@@ -310,9 +307,7 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
                                 },
                                 onEditCurrentPreset = { preset ->
                                     viewModel.selectPresetForEditing(preset.id)
-                                    navController.navigate(ROUTE_EDITOR) {
-                                        launchSingleTop = true
-                                    }
+                                    showEditorOverlay = true
                                 },
                                 onImportProfiles = { uri -> viewModel.importProfilesFromUri(context, uri) }
                             )
@@ -354,32 +349,6 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
                             )
                         }
 
-                        composable(
-                            route = ROUTE_EDITOR,
-                            enterTransition = { slideInHorizontally(initialOffsetX = { it }) },
-                            exitTransition = { ExitTransition.None },
-                            popEnterTransition = { EnterTransition.None },
-                            popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) }
-                        ) {
-                            LayoutEditorScreen(
-                                presets = presets,
-                                editingPresetId = editingPresetId,
-                                selectedControl = selectedControl,
-                                antiDeadzone = userSettings.fpsAntiDeadzone,
-                                onUpdateAntiDeadzone = viewModel::setFpsAntiDeadzone,
-                                onSelectPresetToEdit = viewModel::selectPresetForEditing,
-                                onSelectControl = viewModel::selectControl,
-                                onUpdatePreset = viewModel::updatePreset,
-                                onDuplicatePreset = viewModel::duplicatePreset,
-                                onResetBuiltInPreset = viewModel::resetBuiltInPreset,
-                                onDeleteCustomPreset = viewModel::deleteCustomPreset,
-                                onExportPreset = { presetId, uri ->
-                                    viewModel.exportSinglePresetToUri(context, presetId, uri)
-                                },
-                                onNavigateBack = { navController.popBackStack() }
-                            )
-                        }
-
                         composable(ROUTE_SANDBOX) {
                             SandboxScreen(
                                 presets = presets,
@@ -394,6 +363,40 @@ fun OverPadAppRoot(viewModel: OverPadViewModel = viewModel()) {
                         }
                     }
                 }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showEditorOverlay,
+            enter = slideInHorizontally(initialOffsetX = { it }),
+            exit = slideOutHorizontally(targetOffsetX = { it })
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
+                    .testTag("editor_overlay")
+            ) {
+                LayoutEditorScreen(
+                    presets = presets,
+                    editingPresetId = editingPresetId,
+                    selectedControl = selectedControl,
+                    antiDeadzone = userSettings.fpsAntiDeadzone,
+                    onUpdateAntiDeadzone = viewModel::setFpsAntiDeadzone,
+                    onSelectPresetToEdit = viewModel::selectPresetForEditing,
+                    onSelectControl = viewModel::selectControl,
+                    onUpdatePreset = viewModel::updatePreset,
+                    onDuplicatePreset = viewModel::duplicatePreset,
+                    onResetBuiltInPreset = viewModel::resetBuiltInPreset,
+                    onDeleteCustomPreset = viewModel::deleteCustomPreset,
+                    onExportPreset = { presetId, uri ->
+                        viewModel.exportSinglePresetToUri(context, presetId, uri)
+                    },
+                    onNavigateBack = { showEditorOverlay = false }
+                )
             }
         }
 
