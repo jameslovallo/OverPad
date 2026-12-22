@@ -659,7 +659,7 @@ private fun DPadWidget(
                 borderWidth = (if (isLit) 2.0f else 1.5f).dp,
                 borderColor = if (isLit) accent.copy(alpha = 0.78f) else Color(0xFF3A4A66),
                 baseShape = baseShape,
-                flushEdges = flushEdges
+                flush = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -1018,7 +1018,7 @@ private fun TriggerDragAimWidget(
                 borderWidth = if (effectivePressed) 2.dp else 1.5.dp,
                 borderColor = if (effectivePressed) activeColor else Color(0xFF475569),
                 baseShape = baseShape,
-                flushEdges = flushEdges
+                flush = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -1172,7 +1172,7 @@ private fun FaceButtonWidget(
                 borderWidth = (if (effectivePressed) 2.5f else 1.8f).dp,
                 borderColor = if (effectivePressed) accentColor else accentColor.copy(alpha = 0.78f),
                 baseShape = baseShape,
-                flushEdges = flushEdges
+                flush = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -1311,7 +1311,7 @@ private fun CapsuleGamepadButton(
                 borderWidth = (if (effectivePressed) 2f else 1.4f).dp,
                 borderColor = if (effectivePressed) accentColor else Color(0xFF475569),
                 baseShape = baseShape,
-                flushEdges = flushEdges
+                flush = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
@@ -1434,7 +1434,7 @@ private fun SettingsOverlayButton(
                 borderWidth = (if (pressed) 2f else 1.4f).dp,
                 borderColor = if (pressed) ElectricCyan else Color(0xFF475569),
                 baseShape = baseShape,
-                flushEdges = flushEdges
+                flush = flushEdges
             )
             .then(touchMod),
         contentAlignment = Alignment.Center
