@@ -129,7 +129,7 @@ data class ControlPlacement(
     val anchorRight: Boolean = false,
     val xSteps: Int = 0,
     val bottomSteps: Int = 0,
-    val scale: Float = 1.0f,
+    val scale: Float = GridSnapper.DEFAULT_SCALE,
     val visible: Boolean = true,
     val shape: ButtonShape? = null,
     val toggleable: Boolean = false,
@@ -266,15 +266,21 @@ data class InstalledAppInfo(
 
 object GridSnapper {
     /** Physical size of one grid square and one control size step. */
-    const val GRID_STEP_DP = 4f
-    const val DEFAULT_CONTROL_SIZE_DP = 100f
-    const val CONTROL_SIZE_STEPS = 25
+    const val GRID_STEP_DP = 8f
+    const val DEFAULT_CONTROL_SIZE_DP = 48f
+    const val MIN_CONTROL_SIZE_DP = 40f
+    const val MAX_CONTROL_SIZE_DP = 200f
+    const val CONTROL_SIZE_STEPS = 6
     const val PILL_WIDTH_FACTOR = 1.45f
 
-    const val MIN_SCALE = 0.48f
-    const val MAX_SCALE = 2.0f
-    const val SCALE_STEP = GRID_STEP_DP / DEFAULT_CONTROL_SIZE_DP
-    const val SCALE_SLIDER_STEPS = 37
+    /** Stored scale stays relative to the original 100dp reference so old profiles keep their size. */
+    const val SCALE_REFERENCE_DP = 100f
+    const val DEFAULT_SCALE = DEFAULT_CONTROL_SIZE_DP / SCALE_REFERENCE_DP
+    const val MIN_SCALE = MIN_CONTROL_SIZE_DP / SCALE_REFERENCE_DP
+    const val MAX_SCALE = MAX_CONTROL_SIZE_DP / SCALE_REFERENCE_DP
+    const val SCALE_STEP = GRID_STEP_DP / SCALE_REFERENCE_DP
+    // Size values from 40dp to 200dp in 8dp steps: 21 values, 19 interior slider steps.
+    const val SCALE_SLIDER_STEPS = 19
 
     const val MIN_OPACITY = 0.15f
     const val MAX_OPACITY = 1.0f

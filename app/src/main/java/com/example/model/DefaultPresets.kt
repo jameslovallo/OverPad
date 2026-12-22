@@ -6,15 +6,15 @@ object DefaultPresets {
     const val ID_PLAYSTATION = "preset_console_playstation"
     const val ID_SWITCH = "preset_console_switch"
 
-    // Controls sit on 4dp grid steps. A 100dp control is 25 steps wide, so columns
-    // 2 / 27 / 52 and rows 2 / 27 / 52 dock flush into a 3x3 cluster in each bottom corner.
-    private const val COL_0 = 2
-    private const val COL_1 = 27
-    private const val COL_2 = 52
-    private const val COL_3 = 77
-    private const val ROW_0 = 2
-    private const val ROW_1 = 27
-    private const val ROW_2 = 52
+    // Controls sit on 8dp grid steps. A 48dp control is 6 steps wide, so one-step edge
+    // offsets and columns 1 / 7 / 13 / 19 dock flush into clusters in each bottom corner.
+    private const val COL_0 = 1
+    private const val COL_1 = 7
+    private const val COL_2 = 13
+    private const val COL_3 = 19
+    private const val ROW_0 = 1
+    private const val ROW_1 = 7
+    private const val ROW_2 = 13
 
     val all: List<ControllerPreset> = listOf(
         fpsPro(),

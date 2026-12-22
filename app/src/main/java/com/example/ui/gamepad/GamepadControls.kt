@@ -57,6 +57,7 @@ import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.ControllerTheme
+import com.example.model.GridSnapper
 import com.example.model.controlIconPair
 import com.example.model.PresetCategory
 import com.example.ui.theme.ElectricCyan
@@ -159,7 +160,7 @@ fun GamepadControlNode(
                     (preset.category == PresetCategory.FPS || preset.fpsRightZoneEnabled)
                 ThumbstickWidget(
                     isLeft = type == ControlType.LEFT_STICK,
-                    scale = placement.scale * renderScale,
+                    scale = (placement.scale / GridSnapper.DEFAULT_SCALE) * renderScale,
                     interactive = interactive,
                     invertY = (type == ControlType.RIGHT_STICK && preset.invertRightY),
                     accent = theme.stickAccent(

@@ -770,7 +770,7 @@ fun OverlayGridEditorScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Slider(
-                                            value = selectedPlacement.scale,
+                                            value = GridSnapper.snapScale(selectedPlacement.scale),
                                             onValueChange = { raw ->
                                                 onUpdatePreset(
                                                     preset.updatePlacement(
