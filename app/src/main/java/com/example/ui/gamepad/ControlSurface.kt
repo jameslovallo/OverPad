@@ -96,46 +96,53 @@ internal fun buildDockedBorderPath(
     val right = width - inset
     val bottom = height - inset
     val path = Path()
-    var contourOpen = false
+    var connected = false
 
-    fun beginContour(x: Float, y: Float) {
-        if (!contourOpen) {
-            path.moveTo(x, y)
-            contourOpen = true
+    fun gap() {
+        connected = false
+    }
+
+    fun edge(x1: Float, y1: Float, x2: Float, y2: Float) {
+        if (connected) {
+            path.lineTo(x2, y2)
+        } else {
+            path.moveTo(x1, y1)
+            path.lineTo(x2, y2)
+            connected = true
         }
     }
 
-    if (!flush.top) {
-        beginContour(left + rTL, top)
-        path.lineTo(right - rTR, top)
+    fun arc(rect: Rect, startAngle: Float, sweepAngle: Float) {
+        path.arcTo(rect, startAngle, sweepAngle, forceMoveTo = !connected)
+        connected = true
     }
+
+    if (!flush.top) edge(left + rTL, top, right - rTR, top) else gap()
     if (rTR > 0f) {
-        beginContour(right - rTR, top)
-        path.arcTo(Rect(right - 2f * rTR, top, right, top + 2f * rTR), -90f, 90f, false)
+        arc(Rect(right - 2f * rTR, top, right, top + 2f * rTR), -90f, 90f)
+    } else {
+        gap()
     }
-    if (!flush.right) {
-        beginContour(right, top + rTR)
-        path.lineTo(right, bottom - rBR)
-    }
+    if (!flush.right) edge(right, top + rTR, right, bottom - rBR) else gap()
     if (rBR > 0f) {
-        beginContour(right, bottom - rBR)
-        path.arcTo(Rect(right - 2f * rBR, bottom - 2f * rBR, right, bottom), 0f, 90f, false)
+        arc(Rect(right - 2f * rBR, bottom - 2f * rBR, right, bottom), 0f, 90f)
+    } else {
+        gap()
     }
-    if (!flush.bottom) {
-        beginContour(right - rBR, bottom)
-        path.lineTo(left + rBL, bottom)
-    }
+    if (!flush.bottom) edge(right - rBR, bottom, left + rBL, bottom) else gap()
     if (rBL > 0f) {
-        beginContour(left + rBL, bottom)
-        path.arcTo(Rect(left, bottom - 2f * rBL, left + 2f * rBL, bottom), 90f, 90f, false)
+        arc(Rect(left, bottom - 2f * rBL, left + 2f * rBL, bottom), 90f, 90f)
+    } else {
+        gap()
     }
-    if (!flush.left) {
-        beginContour(left, bottom - rBL)
-        path.lineTo(left, top + rTL)
-    }
+    if (!flush.left) edge(left, bottom - rBL, left, top + rTL) else gap()
     if (rTL > 0f) {
-        beginContour(left, top + rTL)
-        path.arcTo(Rect(left, top, left + 2f * rTL, top + 2f * rTL), 180f, 90f, false)
+        arc(Rect(left, top, left + 2f * rTL, top + 2f * rTL), 180f, 90f)
+    } else {
+        gap()
+    }
+    if (!flush.left && !flush.top && !flush.right && !flush.bottom) {
+        path.close()
     }
     return path
 }
