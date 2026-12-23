@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.testing.Test
 
 plugins {
   alias(libs.plugins.android.application)
@@ -89,6 +91,23 @@ secrets {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Robolectric fetches its Android runtime outside Gradle by default. Resolve the
+// SDK 36 runtime through Gradle so CI uses the Gradle cache and retries instead.
+val robolectricRuntime = configurations.detachedConfiguration(
+  dependencies.create("org.robolectric:android-all-instrumented:16-robolectric-13921718-i7")
+).apply {
+  isTransitive = false
+}
+val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
+val copyRobolectricRuntime = tasks.register<Copy>("copyRobolectricRuntime") {
+  from(robolectricRuntime)
+  into(robolectricRuntimeDir)
+}
+tasks.withType<Test>().configureEach {
+  dependsOn(copyRobolectricRuntime)
+  systemProperty("robolectric.dependency.dir", robolectricRuntimeDir.get().asFile.absolutePath)
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
