@@ -61,6 +61,7 @@ enum class ControlIcon(val displayName: String) {
     STAR("Star"),
     STEERING_WHEEL("Steering Wheel"),
     STOPWATCH("Stopwatch"),
+    SWAP("Swap"),
     SWORD("Sword"),
     TROPHY("Trophy"),
     USE("Use"),

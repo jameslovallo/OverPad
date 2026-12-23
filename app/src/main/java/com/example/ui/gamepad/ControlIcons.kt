@@ -136,6 +136,7 @@ val ControlIcon.drawableRes: Int
         ControlIcon.STAR -> R.drawable.ic_control_star
         ControlIcon.STEERING_WHEEL -> R.drawable.ic_control_steering_wheel
         ControlIcon.STOPWATCH -> R.drawable.ic_control_stopwatch
+        ControlIcon.SWAP -> R.drawable.ic_control_swap
         ControlIcon.SWORD -> R.drawable.ic_control_sword
         ControlIcon.TROPHY -> R.drawable.ic_control_trophy
         ControlIcon.USE -> R.drawable.ic_control_use
