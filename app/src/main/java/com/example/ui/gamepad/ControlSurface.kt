@@ -14,9 +14,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.example.model.ButtonShape
 import com.example.model.ControlEdgeFlush
 import kotlin.math.min
+
+/** Single border thickness shared by every gamepad control, in every state and group. */
+internal val ControlBorderWidth: Dp = 1.5.dp
 
 internal fun controlCornerFraction(shape: ButtonShape): Float = when (shape) {
     ButtonShape.CIRCLE -> 0.5f
@@ -74,61 +78,76 @@ private fun roundedRect(width: Float, height: Float, radii: FloatArray): RoundRe
 /**
  * Outline path for a rounded rectangle that skips straight edges docked to a screen edge.
  * Corners touching a docked edge have a zero radius, so their curves are skipped too.
+ * The path is inset by [inset] so a centered stroke fits inside the control bounds.
  */
 internal fun buildDockedBorderPath(
     width: Float,
     height: Float,
     radii: FloatArray,
-    flush: ControlEdgeFlush
+    flush: ControlEdgeFlush,
+    inset: Float = 0f
 ): Path {
     val rTL = radii[0]
     val rTR = radii[1]
     val rBR = radii[2]
     val rBL = radii[3]
+    val left = inset
+    val top = inset
+    val right = width - inset
+    val bottom = height - inset
     val path = Path()
+    var contourOpen = false
+
+    fun beginContour(x: Float, y: Float) {
+        if (!contourOpen) {
+            path.moveTo(x, y)
+            contourOpen = true
+        }
+    }
 
     if (!flush.top) {
-        path.moveTo(rTL, 0f)
-        path.lineTo(width - rTR, 0f)
+        beginContour(left + rTL, top)
+        path.lineTo(right - rTR, top)
     }
     if (rTR > 0f) {
-        path.moveTo(width - rTR, 0f)
-        path.arcTo(Rect(width - 2f * rTR, 0f, width, 2f * rTR), -90f, 90f, false)
+        beginContour(right - rTR, top)
+        path.arcTo(Rect(right - 2f * rTR, top, right, top + 2f * rTR), -90f, 90f, false)
     }
     if (!flush.right) {
-        path.moveTo(width, rTR)
-        path.lineTo(width, height - rBR)
+        beginContour(right, top + rTR)
+        path.lineTo(right, bottom - rBR)
     }
     if (rBR > 0f) {
-        path.moveTo(width, height - rBR)
-        path.arcTo(Rect(width - 2f * rBR, height - 2f * rBR, width, height), 0f, 90f, false)
+        beginContour(right, bottom - rBR)
+        path.arcTo(Rect(right - 2f * rBR, bottom - 2f * rBR, right, bottom), 0f, 90f, false)
     }
     if (!flush.bottom) {
-        path.moveTo(width - rBR, height)
-        path.lineTo(rBL, height)
+        beginContour(right - rBR, bottom)
+        path.lineTo(left + rBL, bottom)
     }
     if (rBL > 0f) {
-        path.moveTo(rBL, height)
-        path.arcTo(Rect(0f, height - 2f * rBL, 2f * rBL, height), 90f, 90f, false)
+        beginContour(left + rBL, bottom)
+        path.arcTo(Rect(left, bottom - 2f * rBL, left + 2f * rBL, bottom), 90f, 90f, false)
     }
     if (!flush.left) {
-        path.moveTo(0f, height - rBL)
-        path.lineTo(0f, rTL)
+        beginContour(left, bottom - rBL)
+        path.lineTo(left, top + rTL)
     }
     if (rTL > 0f) {
-        path.moveTo(0f, rTL)
-        path.arcTo(Rect(0f, 0f, 2f * rTL, 2f * rTL), 180f, 90f, false)
+        beginContour(left, top + rTL)
+        path.arcTo(Rect(left, top, left + 2f * rTL, top + 2f * rTL), 180f, 90f, false)
     }
     return path
 }
 
 /**
  * Draws a control background and border. Borders and corner radii on docked screen edges
- * are dropped so the control reads as attached to that edge.
+ * are dropped so the control reads as attached to that edge. The border is stroked fully
+ * inside the control bounds so neighbors and screen edges cannot clip it.
  */
 internal fun Modifier.controlSurface(
     backgroundColor: Color,
-    borderWidth: Dp,
+    borderWidth: Dp = ControlBorderWidth,
     borderColor: Color,
     baseShape: ButtonShape,
     flush: ControlEdgeFlush
@@ -136,7 +155,11 @@ internal fun Modifier.controlSurface(
     val radii = controlCornerRadii(size.width, size.height, baseShape, flush)
     val fill = Path().apply { addRoundRect(roundedRect(size.width, size.height, radii)) }
     val strokePx = borderWidth.toPx()
-    val border = buildDockedBorderPath(size.width, size.height, radii, flush)
+    val inset = strokePx / 2f
+    val borderRadii = FloatArray(radii.size) { index ->
+        if (radii[index] > 0f) (radii[index] - inset).coerceAtLeast(0f) else 0f
+    }
+    val border = buildDockedBorderPath(size.width, size.height, borderRadii, flush, inset)
     onDrawBehind {
         drawPath(fill, color = backgroundColor)
         if (strokePx > 0f) {

@@ -57,7 +57,6 @@ import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.ControllerPreset
 import com.example.model.ControllerTheme
-import com.example.model.GridSnapper
 import com.example.model.controlIconPair
 import com.example.model.PresetCategory
 import com.example.ui.theme.ElectricCyan
@@ -171,7 +170,6 @@ fun GamepadControlNode(
                     (preset.category == PresetCategory.FPS || preset.fpsRightZoneEnabled)
                 ThumbstickWidget(
                     isLeft = type == ControlType.LEFT_STICK,
-                    scale = (placement.scale / GridSnapper.DEFAULT_SCALE) * renderScale,
                     interactive = interactive,
                     invertY = (type == ControlType.RIGHT_STICK && preset.invertRightY),
                     accent = theme.stickAccent(
@@ -286,7 +284,6 @@ fun GamepadControlNode(
 @Composable
 private fun ThumbstickWidget(
     isLeft: Boolean,
-    scale: Float,
     interactive: Boolean,
     invertY: Boolean,
     accent: Color,
@@ -438,7 +435,7 @@ private fun ThumbstickWidget(
                 color = if (grouped) GroupedControlBorderColor else if (active) accent else Color(0xFF3E4F6E),
                 radius = outerRadius,
                 center = center,
-                style = Stroke(width = (2.2f * scale).dp.toPx())
+                style = Stroke(width = ControlBorderWidth.toPx())
             )
 
             // Subtle 8-way cardinal ticks inside gate (or crosshair ticks in mouse-look mode)
@@ -665,7 +662,7 @@ private fun DPadWidget(
             .fillMaxSize()
             .controlSurface(
                 backgroundColor = ControlBackgroundColor,
-                borderWidth = (if (isLit) 2.0f else 1.5f).dp,
+                borderWidth = ControlBorderWidth,
                 borderColor = controlBorderColor(
                     default = if (isLit) accent.copy(alpha = 0.78f) else Color(0xFF3A4A66),
                     flush = flushEdges
@@ -1026,7 +1023,7 @@ private fun TriggerDragAimWidget(
             .fillMaxSize()
             .controlSurface(
                 backgroundColor = ControlBackgroundColor,
-                borderWidth = if (effectivePressed) 2.dp else 1.5.dp,
+                borderWidth = ControlBorderWidth,
                 borderColor = controlBorderColor(
                     default = if (effectivePressed) activeColor else Color(0xFF475569),
                     flush = flushEdges
@@ -1182,7 +1179,7 @@ private fun FaceButtonWidget(
             .fillMaxSize()
             .controlSurface(
                 backgroundColor = ControlBackgroundColor,
-                borderWidth = (if (effectivePressed) 2.5f else 1.8f).dp,
+                borderWidth = ControlBorderWidth,
                 borderColor = controlBorderColor(
                     default = if (effectivePressed) accentColor else accentColor.copy(alpha = 0.78f),
                     flush = flushEdges
@@ -1323,7 +1320,7 @@ private fun CapsuleGamepadButton(
             .fillMaxSize()
             .controlSurface(
                 backgroundColor = ControlBackgroundColor,
-                borderWidth = (if (effectivePressed) 2f else 1.4f).dp,
+                borderWidth = ControlBorderWidth,
                 borderColor = controlBorderColor(
                     default = if (effectivePressed) accentColor else Color(0xFF475569),
                     flush = flushEdges
@@ -1448,7 +1445,7 @@ private fun SettingsOverlayButton(
             .fillMaxSize()
             .controlSurface(
                 backgroundColor = ControlBackgroundColor,
-                borderWidth = (if (pressed) 2f else 1.4f).dp,
+                borderWidth = ControlBorderWidth,
                 borderColor = controlBorderColor(
                     default = if (pressed) ElectricCyan else Color(0xFF475569),
                     flush = flushEdges
