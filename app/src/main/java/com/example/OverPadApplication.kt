@@ -112,6 +112,7 @@ class OverPadApplication : Application() {
         }
 
         applicationScope.launch {
+            repository.ensureDefaultPresetsSeeded()
             val settings = repository.userSettingsFlow.first()
             defaultPresetId = settings.defaultPresetId
             xInputEngine.configureUdpRelay(

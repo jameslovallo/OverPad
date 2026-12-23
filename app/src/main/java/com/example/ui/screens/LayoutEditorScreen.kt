@@ -238,18 +238,20 @@ fun LayoutEditorScreen(
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate preset")
                     }
-                    IconButton(
-                        onClick = {
-                            onDeleteCustomPreset(preset.id)
-                            onNavigateBack()
-                        },
-                        modifier = Modifier.testTag("delete_preset_button")
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Delete preset",
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                    if (!preset.isBuiltIn) {
+                        IconButton(
+                            onClick = {
+                                onDeleteCustomPreset(preset.id)
+                                onNavigateBack()
+                            },
+                            modifier = Modifier.testTag("delete_preset_button")
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Delete preset",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

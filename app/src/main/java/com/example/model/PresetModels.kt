@@ -265,6 +265,14 @@ data class ControllerPreset(
         }
         return copy(controls = next)
     }
+
+    /** Adds the overlay menu button when missing and keeps it visible. */
+    fun withOverlayMenuControl(): ControllerPreset {
+        val existing = controls.firstOrNull { it.type == ControlType.SETTINGS }
+        val placement = (existing ?: GridSnapper.defaultSettingsPlacement()).copy(visible = true)
+        if (existing == placement) return this
+        return updatePlacement(placement)
+    }
 }
 
 data class AppPresetBinding(
@@ -360,6 +368,15 @@ object GridSnapper {
         )
     }
 
+    /** Bottom-right Overlay Settings button that opens the overlay menu. */
+    fun defaultSettingsPlacement(): ControlPlacement = ControlPlacement(
+        type = ControlType.SETTINGS,
+        anchorRight = true,
+        xSteps = 1,
+        bottomSteps = 1,
+        visible = true
+    )
+
     /** Blank runtime template used before the user creates or imports a profile. */
     fun emptyPreset(): ControllerPreset = ControllerPreset(
         id = "preset_untitled",
@@ -367,6 +384,6 @@ object GridSnapper {
         description = "",
         category = PresetCategory.CUSTOM,
         isBuiltIn = false,
-        controls = emptyList()
+        controls = listOf(defaultSettingsPlacement())
     )
 }

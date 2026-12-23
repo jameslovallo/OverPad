@@ -2,7 +2,9 @@ package com.example.data
 
 import com.example.model.AppPresetBinding
 import com.example.model.ControllerPreset
+import com.example.model.DefaultPresets
 import com.example.model.PresetCategory
+import com.example.model.withOverlayMenuControl
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -22,12 +24,25 @@ class OverPadRepository(
 
     val userSettingsFlow: Flow<OverPadUserSettings> = preferences.settingsFlow
 
+    suspend fun ensureDefaultPresetsSeeded() {
+        val existingIds = dao.getAllPresetsOnce().map { it.id }.toSet()
+        val missingDefaults = DefaultPresets.all.filter { it.id !in existingIds }
+        if (missingDefaults.isNotEmpty()) {
+            dao.upsertPresets(missingDefaults.map { it.toEntity() })
+        }
+        val validIds = existingIds + missingDefaults.map { it.id }
+        val currentDefaultId = preferences.settingsFlow.first().defaultPresetId
+        if (currentDefaultId.isBlank() || currentDefaultId !in validIds) {
+            preferences.setDefaultPresetId(DefaultPresets.ID_XBOX)
+        }
+    }
+
     suspend fun savePreset(preset: ControllerPreset) {
-        dao.upsertPreset(preset.toEntity())
+        dao.upsertPreset(preset.withOverlayMenuControl().toEntity())
     }
 
     suspend fun createCustomPresetFrom(source: ControllerPreset, newName: String): ControllerPreset {
-        val custom = source.copy(
+        val custom = source.withOverlayMenuControl().copy(
             id = "preset_custom_${UUID.randomUUID().toString().take(8)}",
             name = newName.trim().ifBlank { "${source.name} Copy" },
             category = PresetCategory.CUSTOM,
@@ -110,7 +125,7 @@ class OverPadRepository(
         val backup = ProfileBackupCodec.decodeBackup(json)
         val sanitizedPresets = backup.presets.map { preset ->
             val safeId = preset.id.trim().ifBlank { "preset_custom_${UUID.randomUUID().toString().take(8)}" }
-            preset.copy(
+            preset.withOverlayMenuControl().copy(
                 id = safeId,
                 isBuiltIn = false
             )

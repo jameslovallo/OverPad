@@ -8,12 +8,14 @@ import com.example.model.ControlEdgeFlush
 import com.example.model.ControlIcon
 import com.example.model.ControllerPreset
 import com.example.model.ControllerTheme
+import com.example.model.DefaultPresets
 import com.example.model.controlIconPair
 import com.example.model.toggleControlIconSelection
 import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
+import com.example.model.withOverlayMenuControl
 import com.example.shizuku.ShizukuConnectionStage
 import com.example.shizuku.ShizukuStatus
 import com.example.ui.gamepad.calculateControlIconStackLayout
@@ -51,6 +53,59 @@ class OverPadEngineTest {
         isBuiltIn = false,
         controls = controls
     )
+
+    @Test
+    fun defaultConsolePresets_useSwipeDpadAndSwapStickPerConsoleLayout() {
+        assertEquals(
+            listOf("Xbox", "PlayStation", "Switch"),
+            DefaultPresets.all.map { it.name }
+        )
+        assertEquals(
+            listOf(ControllerTheme.XBOX, ControllerTheme.PLAYSTATION, ControllerTheme.SWITCH),
+            DefaultPresets.all.map { it.theme }
+        )
+
+        DefaultPresets.all.forEach { preset ->
+            assertTrue(preset.isBuiltIn)
+            val dpad = preset.controls.first { it.type == ControlType.DPAD }
+            assertTrue(dpad.visible)
+            assertEquals(ButtonShape.CIRCLE, dpad.resolvedShape())
+            val settings = preset.controls.first { it.type == ControlType.SETTINGS }
+            assertTrue(settings.visible)
+        }
+
+        val playstation = DefaultPresets.playstation()
+        val psDpad = playstation.placementFor(ControlType.DPAD)
+        val psStick = playstation.placementFor(ControlType.LEFT_STICK)
+        assertTrue("PlayStation D-pad sits above the left stick", psDpad.bottomSteps > psStick.bottomSteps)
+
+        listOf(DefaultPresets.xbox(), DefaultPresets.switch()).forEach { preset ->
+            val dpad = preset.placementFor(ControlType.DPAD)
+            val stick = preset.placementFor(ControlType.LEFT_STICK)
+            assertTrue("${preset.name} left stick sits above the D-pad", stick.bottomSteps > dpad.bottomSteps)
+            assertTrue(
+                "${preset.name} swaps the D-pad and left stick rows",
+                stick.bottomSteps > psStick.bottomSteps && dpad.bottomSteps < psDpad.bottomSteps
+            )
+            assertTrue(
+                "${preset.name} swaps the D-pad and left stick columns",
+                stick.xSteps < psStick.xSteps && dpad.xSteps > psDpad.xSteps
+            )
+        }
+    }
+
+    @Test
+    fun emptyPresetAndNewCopiesIncludeVisibleOverlayMenuButton() {
+        val emptySettings = GridSnapper.emptyPreset().controls.single()
+        assertEquals(ControlType.SETTINGS, emptySettings.type)
+        assertTrue(emptySettings.visible)
+
+        val withoutSettings = testPreset(controls = testControls().filter { it.type != ControlType.SETTINGS })
+        val withSettings = withoutSettings.withOverlayMenuControl()
+        val settings = withSettings.placementFor(ControlType.SETTINGS)
+        assertEquals(ControlType.SETTINGS, settings.type)
+        assertTrue(settings.visible)
+    }
 
     @Test
     fun controllerThemesRemainAvailable() {
