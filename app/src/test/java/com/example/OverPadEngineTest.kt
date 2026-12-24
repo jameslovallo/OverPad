@@ -1734,6 +1734,7 @@ class OverPadEngineTest {
                 "Stopwatch",
                 "Swap",
                 "Sword",
+                "Syringe",
                 "Trophy",
                 "Use",
                 "Wingsuit",
@@ -1741,7 +1742,7 @@ class OverPadEngineTest {
             ),
             options.map { it.displayName }
         )
-        assertEquals(64, ControlIcon.entries.size)
+        assertEquals(65, ControlIcon.entries.size)
 
         val preset = testPreset(id = "preset_icons", name = "Custom Icons")
             .let { base ->

@@ -138,6 +138,7 @@ val ControlIcon.drawableRes: Int
         ControlIcon.STOPWATCH -> R.drawable.ic_control_stopwatch
         ControlIcon.SWAP -> R.drawable.ic_control_swap
         ControlIcon.SWORD -> R.drawable.ic_control_sword
+        ControlIcon.SYRINGE -> R.drawable.ic_control_syringe
         ControlIcon.TROPHY -> R.drawable.ic_control_trophy
         ControlIcon.USE -> R.drawable.ic_control_use
         ControlIcon.WINGSUIT -> R.drawable.ic_control_wingsuit

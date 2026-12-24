@@ -63,6 +63,7 @@ enum class ControlIcon(val displayName: String) {
     STOPWATCH("Stopwatch"),
     SWAP("Swap"),
     SWORD("Sword"),
+    SYRINGE("Syringe"),
     TROPHY("Trophy"),
     USE("Use"),
     WINGSUIT("Wingsuit"),
