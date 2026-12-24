@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -17,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -91,26 +95,28 @@ import com.example.ui.gamepad.GamepadControlNode
 import com.example.ui.gamepad.drawDragGrid
 import com.example.ui.gamepad.drawEditorCenterLine
 import com.example.ui.screens.ControlGlyphBadge
+import com.example.ui.screens.SelectedControlOptionsPanel
 import com.example.ui.screens.ShapeGlyphPreview
 import com.example.ui.screens.ValueBadge
 import com.example.ui.screens.cleanExpressiveSliderColors
 import com.example.ui.theme.OverPadTheme
+import com.example.xinput.TouchMouseLookFilter
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-private enum class OverlayEditorTab(
-    val label: String,
-    val icon: ImageVector
-) {
-    CONTROL("Control", Icons.Default.TouchApp),
-    GRID("Grid", Icons.Default.GridOn)
+private enum class OverlayEditorPanelSnap {
+    LEFT,
+    CENTER,
+    RIGHT
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OverlayGridEditorScreen(
     preset: ControllerPreset,
+    antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+    onUpdateAntiDeadzone: (Float) -> Unit = {},
     onUpdatePreset: (ControllerPreset) -> Unit,
     onFinishEdit: () -> Unit
 ) {
@@ -119,8 +125,6 @@ fun OverlayGridEditorScreen(
             mutableStateOf(preset.controls.firstOrNull { it.visible }?.type ?: ControlType.TRIGGER_RT)
         }
         var activeDragPlacement by remember { mutableStateOf<ControlPlacement?>(null) }
-        var toolbarDockedBottom by rememberSaveable { mutableStateOf(false) }
-        var activeTab by rememberSaveable { mutableStateOf(OverlayEditorTab.CONTROL) }
         var showHiddenTray by rememberSaveable { mutableStateOf(false) }
         var selectedGroup by remember(preset.id) { mutableStateOf<Set<ControlType>>(emptySet()) }
         var marqueeRect by remember { mutableStateOf<Rect?>(null) }
@@ -310,8 +314,6 @@ fun OverlayGridEditorScreen(
                                     var updated = latestPreset
                                     currentPlacements.values.forEach { updated = updated.updatePlacement(it) }
                                     latestOnUpdatePreset(updated)
-                                } else if (releasedCleanly) {
-                                    activeTab = OverlayEditorTab.CONTROL
                                 }
                                 groupDragPlacements = emptyMap()
                                 dragCursor = null
@@ -455,17 +457,50 @@ fun OverlayGridEditorScreen(
                 }
             }
 
+            val panelMargin = 16.dp
+            val panelWidth = minOf(560.dp, (maxWidth - panelMargin * 2).coerceAtLeast(0.dp))
+            val panelTravelPx = with(density) {
+                (maxWidth - panelWidth - panelMargin * 2).coerceAtLeast(0.dp).toPx()
+            }
+            var panelSnap by rememberSaveable { mutableStateOf(OverlayEditorPanelSnap.CENTER) }
+            var panelDragOffsetPx by remember { mutableStateOf(0f) }
+            var isDraggingPanel by remember { mutableStateOf(false) }
+            val panelBaseOffsetPx = when (panelSnap) {
+                OverlayEditorPanelSnap.LEFT -> -panelTravelPx / 2f
+                OverlayEditorPanelSnap.CENTER -> 0f
+                OverlayEditorPanelSnap.RIGHT -> panelTravelPx / 2f
+            }
+            val panelVisualOffsetPx = (panelBaseOffsetPx + panelDragOffsetPx)
+                .coerceIn(-panelTravelPx / 2f, panelTravelPx / 2f)
+            val animatedPanelOffsetPx by animateFloatAsState(
+                targetValue = panelVisualOffsetPx,
+                animationSpec = if (isDraggingPanel) {
+                    snap()
+                } else {
+                    spring(stiffness = Spring.StiffnessMediumLow)
+                },
+                label = "overlay_editor_panel_offset"
+            )
+            val settlePanelSnap = {
+                val settled = (panelBaseOffsetPx + panelDragOffsetPx)
+                    .coerceIn(-panelTravelPx / 2f, panelTravelPx / 2f)
+                panelSnap = when {
+                    settled <= -panelTravelPx / 4f -> OverlayEditorPanelSnap.LEFT
+                    settled >= panelTravelPx / 4f -> OverlayEditorPanelSnap.RIGHT
+                    else -> OverlayEditorPanelSnap.CENTER
+                }
+                panelDragOffsetPx = 0f
+                isDraggingPanel = false
+            }
+
             Surface(
                 modifier = Modifier
-                    .align(if (toolbarDockedBottom) Alignment.BottomCenter else Alignment.TopCenter)
+                    .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(
-                        top = if (toolbarDockedBottom) 0.dp else 10.dp,
-                        bottom = if (toolbarDockedBottom) 10.dp else 0.dp,
-                        start = 16.dp,
-                        end = 16.dp
-                    )
-                    .widthIn(max = 560.dp)
+                    .offset { IntOffset(animatedPanelOffsetPx.roundToInt(), 0) }
+                    .padding(start = panelMargin, end = panelMargin, top = 10.dp, bottom = 10.dp)
+                    .width(panelWidth)
+                    .heightIn(max = maxHeight - 24.dp)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = true).consume()
@@ -481,7 +516,46 @@ fun OverlayGridEditorScreen(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Header row: Dock button, selected control badge, hidden pill, Done
+                    // Top drag handle: drag horizontally to snap Left, Center, or Right.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 28.dp)
+                            .pointerInput(panelTravelPx, panelSnap) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = {
+                                        isDraggingPanel = true
+                                    },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val current = panelBaseOffsetPx + panelDragOffsetPx
+                                        val next = (current + dragAmount)
+                                            .coerceIn(-panelTravelPx / 2f, panelTravelPx / 2f)
+                                        panelDragOffsetPx = next - panelBaseOffsetPx
+                                    },
+                                    onDragEnd = {
+                                        settlePanelSnap()
+                                    },
+                                    onDragCancel = {
+                                        panelDragOffsetPx = 0f
+                                        isDraggingPanel = false
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(4.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(50)
+                                )
+                        )
+                    }
+
+                    // Header row: selected control badge, hidden pill, Done
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -492,21 +566,6 @@ fun OverlayGridEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            IconButton(
-                                onClick = { toolbarDockedBottom = !toolbarDockedBottom },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (toolbarDockedBottom) {
-                                        Icons.Default.VerticalAlignTop
-                                    } else {
-                                        Icons.Default.VerticalAlignBottom
-                                    },
-                                    contentDescription = if (toolbarDockedBottom) "Dock toolbar at top" else "Dock toolbar at bottom",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
                             ControlGlyphBadge(
                                 controlType = selectedType,
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -606,7 +665,6 @@ fun OverlayGridEditorScreen(
                                             onClick = {
                                                 onUpdatePreset(preset.updatePlacement(placement.copy(visible = true)))
                                                 selectedType = placement.type
-                                                activeTab = OverlayEditorTab.CONTROL
                                                 if (hiddenControls.size <= 1) {
                                                     showHiddenTray = false
                                                 }
@@ -637,275 +695,20 @@ fun OverlayGridEditorScreen(
                         }
                     }
 
-                    // Compact 2-Tab Mode Bar: Control | Grid
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    // Vertical scrolling options for the selected control, same as the in-app editor.
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            OverlayEditorTab.entries.forEachIndexed { index, tab ->
-                                val isSelected = tab == activeTab
-                                val isFirst = index == 0
-                                val isLast = index == OverlayEditorTab.entries.lastIndex
-                                val startCorner by animateDpAsState(
-                                    targetValue = if (isSelected || isFirst) 20.dp else 8.dp,
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "overlay_tab_start_${tab.name}"
-                                )
-                                val endCorner by animateDpAsState(
-                                    targetValue = if (isSelected || isLast) 20.dp else 8.dp,
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "overlay_tab_end_${tab.name}"
-                                )
-                                val bg by animateColorAsState(
-                                    targetValue = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "overlay_tab_bg_${tab.name}"
-                                )
-                                val fg by animateColorAsState(
-                                    targetValue = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "overlay_tab_fg_${tab.name}"
-                                )
-                                val tabShape = RoundedCornerShape(
-                                    topStart = startCorner,
-                                    bottomStart = startCorner,
-                                    topEnd = endCorner,
-                                    bottomEnd = endCorner
-                                )
-
-                                Surface(
-                                    shape = tabShape,
-                                    color = bg,
-                                    contentColor = fg,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(tabShape)
-                                        .clickable { activeTab = tab }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(tab.label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    AnimatedContent(
-                        targetState = activeTab,
-                        transitionSpec = {
-                            fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                                fadeOut(spring(stiffness = Spring.StiffnessMedium))
-                        },
-                        label = "overlay_editor_tab_content"
-                    ) { tab ->
-                        when (tab) {
-                            OverlayEditorTab.CONTROL -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text(
-                                            text = "Size",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Slider(
-                                            value = GridSnapper.snapScale(selectedPlacement.scale),
-                                            onValueChange = { raw ->
-                                                onUpdatePreset(
-                                                    preset.updatePlacement(
-                                                        selectedPlacement.copy(scale = GridSnapper.snapScale(raw))
-                                                    )
-                                                )
-                                            },
-                                            valueRange = GridSnapper.MIN_SCALE..GridSnapper.MAX_SCALE,
-                                            steps = GridSnapper.SCALE_SLIDER_STEPS,
-                                            colors = cleanExpressiveSliderColors(),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (selectedType.canHide) {
-                                            val visible = selectedPlacement.visible
-                                            Surface(
-                                                onClick = {
-                                                    onUpdatePreset(
-                                                        preset.updatePlacement(
-                                                            selectedPlacement.copy(visible = !visible)
-                                                        )
-                                                    )
-                                                },
-                                                shape = RoundedCornerShape(50),
-                                                color = if (visible) {
-                                                    MaterialTheme.colorScheme.secondaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                                },
-                                                contentColor = if (visible) {
-                                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                }
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                    Text(
-                                                        text = if (visible) "Shown" else "Hidden",
-                                                        style = MaterialTheme.typography.labelSmall
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (selectedType.supportsShape || selectedType.supportsToggle) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            if (selectedType.supportsShape) {
-                                                val currentShape = selectedPlacement.resolvedShape()
-                                                Row(
-                                                    modifier = Modifier.weight(1f),
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    ButtonShape.entries.forEachIndexed { index, shapeOption ->
-                                                        val isSelected = currentShape == shapeOption
-                                                        val isFirst = index == 0
-                                                        val isLast = index == ButtonShape.entries.lastIndex
-                                                        val startCorner = if (isSelected || isFirst) 16.dp else 6.dp
-                                                        val endCorner = if (isSelected || isLast) 16.dp else 6.dp
-                                                        val pillShape = RoundedCornerShape(
-                                                            topStart = startCorner,
-                                                            bottomStart = startCorner,
-                                                            topEnd = endCorner,
-                                                            bottomEnd = endCorner
-                                                        )
-                                                        Surface(
-                                                            shape = pillShape,
-                                                            color = if (isSelected) {
-                                                                MaterialTheme.colorScheme.primaryContainer
-                                                            } else {
-                                                                MaterialTheme.colorScheme.surfaceContainerHigh
-                                                            },
-                                                            contentColor = if (isSelected) {
-                                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                                            } else {
-                                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                                            },
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .clip(pillShape)
-                                                                .clickable {
-                                                                    onUpdatePreset(
-                                                                        preset.updatePlacement(
-                                                                            selectedPlacement.copy(shape = shapeOption)
-                                                                        )
-                                                                    )
-                                                                }
-                                                        ) {
-                                                            Box(
-                                                                modifier = Modifier.padding(vertical = 8.dp),
-                                                                contentAlignment = Alignment.Center
-                                                            ) {
-                                                                ShapeGlyphPreview(
-                                                                    shape = shapeOption,
-                                                                    color = if (isSelected) {
-                                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                                    } else {
-                                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                                    }
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            if (selectedType.supportsToggle) {
-                                                Surface(
-                                                    onClick = {
-                                                        onUpdatePreset(
-                                                            preset.updatePlacement(
-                                                                selectedPlacement.copy(
-                                                                    toggleable = !selectedPlacement.toggleable
-                                                                )
-                                                            )
-                                                        )
-                                                    },
-                                                    shape = RoundedCornerShape(50),
-                                                    color = if (selectedPlacement.toggleable) {
-                                                        MaterialTheme.colorScheme.primaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                                    },
-                                                    contentColor = if (selectedPlacement.toggleable) {
-                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    }
-                                                ) {
-                                                    Text(
-                                                        text = if (selectedPlacement.toggleable) "Toggle On" else "Hold",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            OverlayEditorTab.GRID -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "Grid",
-                                            style = MaterialTheme.typography.titleSmall
-                                        )
-                                        Text(
-                                            text = "Snaps to edges, corners, and center",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    ValueBadge(text = "${GridSnapper.GRID_STEP_DP.roundToInt()} dp")
-                                }
-                            }
-                        }
+                        SelectedControlOptionsPanel(
+                            preset = preset,
+                            selectedControl = selectedType,
+                            antiDeadzone = antiDeadzone,
+                            onUpdateAntiDeadzone = onUpdateAntiDeadzone,
+                            onUpdatePreset = onUpdatePreset
+                        )
                     }
                 }
             }

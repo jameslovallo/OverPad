@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.ServiceCompat
 import androidx.core.view.ViewCompat
-import com.example.MainActivity
 import com.example.OverPadApplication
 import com.example.model.ControlEdgeFlush
 import com.example.model.ControlPlacement
@@ -61,6 +60,8 @@ class OverPadOverlayService : Service() {
 
     private var orientationWaitJob: Job? = null
     private var orientationWaitTimedOut = false
+    private var lastForceLandscape: Boolean? = null
+    private var forceLandscapeOverlay: Boolean = true
     private var lastRenderedSignature: String? = null
     private var lastHudWindowSize: Pair<Int, Int>? = null
     private var lastEditWindowSize: Pair<Int, Int>? = null
@@ -102,15 +103,20 @@ class OverPadOverlayService : Service() {
 
         serviceScope.launch {
             var lastPresetName: String? = null
-            combine(app.overlayState, app.isAppInMultiWindow) { state, inMultiWindow ->
-                state to inMultiWindow
-            }.collect { (state, inMultiWindow) ->
+            combine(
+                app.overlayState,
+                app.isAppInMultiWindow,
+                app.isMainActivityVisible
+            ) { state, inMultiWindow, mainActivityVisible ->
+                Triple(state, inMultiWindow, mainActivityVisible)
+            }.collect { (state, inMultiWindow, mainActivityVisible) ->
                 if (state.isRunning) {
                     syncOverlayWindows(
                         preset = state.activePreset,
                         isSettingsOpen = state.isOverlaySettingsOpen,
                         isEditMode = state.isOverlayEditMode,
-                        isInMultiWindow = inMultiWindow
+                        isInMultiWindow = inMultiWindow,
+                        isMainActivityVisible = mainActivityVisible
                     )
                 } else {
                     clearAllOverlayViews()
@@ -260,12 +266,14 @@ class OverPadOverlayService : Service() {
         preset: ControllerPreset,
         isSettingsOpen: Boolean,
         isEditMode: Boolean,
-        isInMultiWindow: Boolean = app.isAppInMultiWindow.value
+        isInMultiWindow: Boolean = app.isAppInMultiWindow.value,
+        isMainActivityVisible: Boolean = app.isMainActivityVisible.value
     ) {
         if (isInMultiWindow) {
             orientationWaitJob?.cancel()
             orientationWaitJob = null
             orientationWaitTimedOut = false
+            lastForceLandscape = null
             lastRenderedSignature = null
             clearAllOverlayViews(removeOrientationAnchor = true)
             return
@@ -273,10 +281,27 @@ class OverPadOverlayService : Service() {
 
         if (!Settings.canDrawOverlays(this)) return
 
-        ensureLandscapeOrientationAnchor()
+        forceLandscapeOverlay = !isMainActivityVisible
+        if (lastForceLandscape != forceLandscapeOverlay) {
+            val hadOrientationState = lastForceLandscape != null
+            lastForceLandscape = forceLandscapeOverlay
+            orientationWaitJob?.cancel()
+            orientationWaitJob = null
+            orientationWaitTimedOut = false
+            lastRenderedSignature = null
+            if (hadOrientationState) {
+                clearAllOverlayViews(removeOrientationAnchor = true)
+            }
+        }
+
+        if (forceLandscapeOverlay) {
+            ensureLandscapeOrientationAnchor()
+        } else {
+            removeOrientationAnchor()
+        }
 
         val (screenW, screenH) = getScreenDimensionsPx()
-        if (screenW < screenH && !orientationWaitTimedOut) {
+        if (forceLandscapeOverlay && screenW < screenH && !orientationWaitTimedOut) {
             clearAllOverlayViews(removeOrientationAnchor = false)
             lastRenderedSignature = null
             if (orientationWaitJob?.isActive != true) {
@@ -387,6 +412,11 @@ class OverPadOverlayService : Service() {
             windowManager.addView(anchor, params)
             orientationAnchorView = anchor
         }
+    }
+
+    private fun removeOrientationAnchor() {
+        orientationAnchorView?.let { runCatching { windowManager.removeViewImmediate(it) } }
+        orientationAnchorView = null
     }
 
     private fun attachLeftMoveZoneWindow(preset: ControllerPreset, screenW: Int, screenH: Int) {
@@ -596,15 +626,9 @@ class OverPadOverlayService : Service() {
             setContent {
                 val runtime by app.overlayState.collectAsState()
                 val presets by app.repository.presetsFlow.collectAsState(initial = cachedPresets)
-                val settings by app.repository.userSettingsFlow.collectAsState(initial = null)
                 OverlaySettingsHud(
                     runtimeState = runtime,
                     allPresets = presets,
-                    antiDeadzone = settings?.fpsAntiDeadzone
-                        ?: com.example.xinput.TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
-                    onUpdateAntiDeadzone = { boost ->
-                        serviceScope.launch { app.repository.setFpsAntiDeadzone(boost) }
-                    },
                     onSelectPreset = { selected ->
                         app.markManualPresetOverride()
                         app.updateOverlayState { it.copy(activePreset = selected, autoMatchedByApp = false) }
@@ -616,19 +640,10 @@ class OverPadOverlayService : Service() {
                             app.updateOverlayState { it.copy(autoMatchedByApp = true) }
                         }
                     },
-                    onUpdatePreset = ::persistPresetFromOverlay,
                     onEnterEditMode = {
                         app.updateOverlayState {
                             it.copy(isOverlaySettingsOpen = false, isOverlayEditMode = true)
                         }
-                    },
-                    onOpenMainApp = {
-                        val intent = Intent(this@OverPadOverlayService, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        }
-                        startActivity(intent)
-                        app.markOverlayStoppedByUser()
-                        hideOverlay()
                     },
                     onStopOverlay = {
                         app.markOverlayStoppedByUser()
@@ -658,8 +673,14 @@ class OverPadOverlayService : Service() {
             lifecycleOwner.attachToView(this)
             setContent {
                 val runtime by app.overlayState.collectAsState()
+                val settings by app.repository.userSettingsFlow.collectAsState(initial = null)
                 OverlayGridEditorScreen(
                     preset = runtime.activePreset,
+                    antiDeadzone = settings?.fpsAntiDeadzone
+                        ?: com.example.xinput.TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+                    onUpdateAntiDeadzone = { boost ->
+                        serviceScope.launch { app.repository.setFpsAntiDeadzone(boost) }
+                    },
                     onUpdatePreset = ::persistPresetFromOverlay,
                     onFinishEdit = {
                         app.updateOverlayState { it.copy(isOverlayEditMode = false) }
@@ -702,8 +723,7 @@ class OverPadOverlayService : Service() {
         editOverlayView = null
         lastEditWindowSize = null
         if (removeOrientationAnchor) {
-            orientationAnchorView?.let { runCatching { windowManager.removeViewImmediate(it) } }
-            orientationAnchorView = null
+            removeOrientationAnchor()
         }
     }
 
@@ -731,7 +751,11 @@ class OverPadOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            screenOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            screenOrientation = if (forceLandscapeOverlay) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS

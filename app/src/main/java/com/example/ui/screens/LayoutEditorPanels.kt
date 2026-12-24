@@ -623,6 +623,65 @@ internal fun CanvasPanel(
 }
 
 @Composable
+internal fun SelectedControlOptionsPanel(
+    preset: ControllerPreset,
+    selectedControl: ControlType,
+    antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+    onUpdateAntiDeadzone: (Float) -> Unit = {},
+    onUpdatePreset: (ControllerPreset) -> Unit
+) {
+    val isStick = selectedControl == ControlType.LEFT_STICK ||
+        selectedControl == ControlType.RIGHT_STICK
+    val onLeftMoveZoneChange: (Boolean) -> Unit = { enabled ->
+        val updatedControls = preset.controls.map {
+            if (it.type == ControlType.LEFT_STICK) it.copy(visible = !enabled) else it
+        }
+        onUpdatePreset(
+            preset.copy(
+                leftMoveZoneEnabled = enabled,
+                controls = updatedControls
+            )
+        )
+    }
+    val onRightLookZoneChange: (Boolean) -> Unit = { enabled ->
+        onUpdatePreset(preset.copy(fpsRightZoneEnabled = enabled))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ControlInspectorPanel(
+            preset = preset,
+            selectedControl = selectedControl,
+            selectedPlacement = preset.placementFor(selectedControl),
+            onUpdatePreset = onUpdatePreset,
+            singleCard = isStick,
+            separateBehaviorCard = !isStick,
+            touchZoneTitle = when (selectedControl) {
+                ControlType.LEFT_STICK -> "Left Half Move"
+                ControlType.RIGHT_STICK -> "Right Half Look"
+                else -> null
+            },
+            touchZoneChecked = when (selectedControl) {
+                ControlType.LEFT_STICK -> preset.leftMoveZoneEnabled
+                ControlType.RIGHT_STICK -> preset.fpsRightZoneEnabled
+                else -> false
+            },
+            onTouchZoneChange = when (selectedControl) {
+                ControlType.LEFT_STICK -> onLeftMoveZoneChange
+                ControlType.RIGHT_STICK -> onRightLookZoneChange
+                else -> null
+            }
+        )
+        if (isStick) {
+            AimControlPanel(
+                preset = preset,
+                antiDeadzone = antiDeadzone,
+                onUpdateAntiDeadzone = onUpdateAntiDeadzone,
+                onUpdatePreset = onUpdatePreset
+            )
+        }
+    }
+}
+
+@Composable
 private fun SprintButtonDropdown(
     preset: ControllerPreset,
     onUpdatePreset: (ControllerPreset) -> Unit

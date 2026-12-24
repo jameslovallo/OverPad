@@ -522,13 +522,9 @@ private fun SplitViewOverlaySurface(
                     OverlaySettingsHud(
                         runtimeState = overlayState,
                         allPresets = presets,
-                        antiDeadzone = userSettings.fpsAntiDeadzone,
-                        onUpdateAntiDeadzone = viewModel::setFpsAntiDeadzone,
                         onSelectPreset = viewModel::selectActivePreset,
                         onBindForegroundApp = viewModel::bindOverlayAppToPreset,
-                        onUpdatePreset = viewModel::updatePreset,
                         onEnterEditMode = viewModel::enterOverlayEditMode,
-                        onOpenMainApp = onStopOverlay,
                         onStopOverlay = onStopOverlay,
                         onDismiss = viewModel::closeOverlaySettings
                     )
@@ -537,6 +533,8 @@ private fun SplitViewOverlaySurface(
                 if (overlayState.isOverlayEditMode) {
                     OverlayGridEditorScreen(
                         preset = overlayState.activePreset,
+                        antiDeadzone = userSettings.fpsAntiDeadzone,
+                        onUpdateAntiDeadzone = viewModel::setFpsAntiDeadzone,
                         onUpdatePreset = viewModel::updatePreset,
                         onFinishEdit = viewModel::exitOverlayEditMode
                     )

@@ -261,16 +261,121 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Shizuku Gamepad Bridge
+        // 2. Profile Backup (Export & Import)
         item {
-            SettingsShizukuBridgeCard(
-                shizukuStatus = shizukuStatus,
-                onOpenOnboarding = onOpenOnboarding,
-                onRequestShizukuPermission = onRequestShizukuPermission,
-                onReconnectShizuku = onReconnectShizuku,
-                onOpenShizukuApp = onOpenShizukuApp,
-                onDownloadShizuku = onDownloadShizuku
-            )
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 840.dp),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.SaveAlt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Profile Backup", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text(
+                            text = "${presets.size} profiles",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                                exportProfilesLauncher.launch("overpad-profiles-$stamp.json")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("export_profiles_button")
+                        ) {
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Export")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                importProfilesLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("import_profiles_button")
+                        ) {
+                            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import")
+                        }
+                    }
+
+                    backupStatus?.let { status ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (status.isError) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("backup_status_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = status.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (status.isError) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = onDismissBackupStatus) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Dismiss status",
+                                        tint = if (status.isError) {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 3. App Presets (empty list by default, "+" button in corner across from title)
@@ -376,7 +481,19 @@ fun SettingsScreen(
             }
         }
 
-        // 4. XInput Hardware Profile
+        // 4. Shizuku Gamepad Bridge
+        item {
+            SettingsShizukuBridgeCard(
+                shizukuStatus = shizukuStatus,
+                onOpenOnboarding = onOpenOnboarding,
+                onRequestShizukuPermission = onRequestShizukuPermission,
+                onReconnectShizuku = onReconnectShizuku,
+                onOpenShizukuApp = onOpenShizukuApp,
+                onDownloadShizuku = onDownloadShizuku
+            )
+        }
+
+        // 5. XInput Hardware Profile
         item {
             Card(
                 modifier = Modifier
@@ -506,7 +623,7 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Notification Pane Quick Action & Quick Settings Tile
+        // 6. Notification Pane Quick Action & Quick Settings Tile
         val showQuickActionRow = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
         val showQuickSettingsTileRow = !userSettings.qsTileAdded
         if (showQuickActionRow || showQuickSettingsTileRow) {
@@ -617,122 +734,6 @@ fun SettingsScreen(
             }
         }
 
-        // 6. Profile Backup (Export & Import)
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 840.dp),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.SaveAlt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Profile Backup", style = MaterialTheme.typography.titleMedium)
-                        }
-                        Text(
-                            text = "${presets.size} profiles",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-                                exportProfilesLauncher.launch("overpad-profiles-$stamp.json")
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("export_profiles_button")
-                        ) {
-                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export")
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                importProfilesLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("import_profiles_button")
-                        ) {
-                            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Import")
-                        }
-                    }
-
-                    backupStatus?.let { status ->
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = if (status.isError) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("backup_status_banner")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = status.text,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (status.isError) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = onDismissBackupStatus) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Dismiss status",
-                                        tint = if (status.isError) {
-                                            MaterialTheme.colorScheme.onErrorContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        },
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

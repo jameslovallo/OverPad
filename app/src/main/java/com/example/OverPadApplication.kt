@@ -72,7 +72,8 @@ class OverPadApplication : Application() {
     private var autoEnabledByAppPackage: String? = null
     private var suppressedAutoEnablePackage: String? = null
     private var manualOverrideForPackage: String? = null
-    private var isMainActivityVisible = false
+    private val _isMainActivityVisible = MutableStateFlow(false)
+    val isMainActivityVisible: StateFlow<Boolean> = _isMainActivityVisible.asStateFlow()
 
     fun setAppInMultiWindow(inMultiWindow: Boolean) {
         _isAppInMultiWindow.value = inMultiWindow
@@ -179,12 +180,12 @@ class OverPadApplication : Application() {
     }
 
     fun setMainActivityVisible(visible: Boolean) {
-        isMainActivityVisible = visible
+        _isMainActivityVisible.value = visible
         updateMonitorLoopState(cachedBindings.isNotEmpty() || _overlayState.value.isRunning)
     }
 
     private fun ensureMonitorServiceStarted() {
-        if (!isMainActivityVisible || cachedBindings.isEmpty()) return
+        if (!_isMainActivityVisible.value || cachedBindings.isEmpty()) return
         if (!foregroundAppMonitor.hasUsageAccessPermission() || !Settings.canDrawOverlays(this)) return
         if (OverPadOverlayService.isMonitoringServiceStarted) return
         runCatching { OverPadOverlayService.startMonitoring(this) }
