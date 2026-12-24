@@ -106,8 +106,8 @@ fun SettingsScreen(
     onReconnectShizuku: () -> Unit,
     onOpenShizukuApp: () -> Unit,
     onDownloadShizuku: () -> Unit,
-    onBindApp: (packageName: String, label: String, presetId: String) -> Unit,
-    onUnbindApp: (packageName: String) -> Unit,
+    onBindApp: (packageName: String, label: String, presetId: String, activityClassName: String?) -> Unit,
+    onUnbindApp: (packageName: String, activityClassName: String?) -> Unit,
     onRefreshApps: () -> Unit,
     onSetHaptics: (Boolean) -> Unit,
     onSetUdpBridge: (Boolean, String, Int) -> Unit,
@@ -159,11 +159,14 @@ fun SettingsScreen(
             installedApps = installedApps,
             isLoadingApps = isLoadingApps,
             presets = presets,
-            existingBoundPackages = bindings.map { it.packageName }.toSet(),
+            existingBoundPackages = bindings
+                .filter { it.activityClassName.isNullOrBlank() }
+                .map { it.packageName }
+                .toSet(),
             defaultPresetId = userSettings.defaultPresetId,
             onRefreshApps = onRefreshApps,
             onConfirm = { app, preset ->
-                onBindApp(app.packageName, app.label, preset.id)
+                onBindApp(app.packageName, app.label, preset.id, null)
                 showAddAppPresetDialog = false
             },
             onDismiss = { showAddAppPresetDialog = false }
@@ -182,7 +185,12 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable {
-                                    onBindApp(binding.packageName, binding.appLabel, preset.id)
+                                    onBindApp(
+                                        binding.packageName,
+                                        binding.appLabel,
+                                        preset.id,
+                                        binding.activityClassName
+                                    )
                                     editingBinding = null
                                 }
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -191,7 +199,12 @@ fun SettingsScreen(
                             RadioButton(
                                 selected = binding.presetId == preset.id,
                                 onClick = {
-                                    onBindApp(binding.packageName, binding.appLabel, preset.id)
+                                    onBindApp(
+                                        binding.packageName,
+                                        binding.appLabel,
+                                        preset.id,
+                                        binding.activityClassName
+                                    )
                                     editingBinding = null
                                 }
                             )
@@ -435,6 +448,9 @@ fun SettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             bindings.forEach { binding ->
                                 val presetName = presetsMap[binding.presetId]?.name ?: "Default"
+                                val activityName = binding.activityClassName
+                                    ?.substringAfterLast('.')
+                                    ?.takeIf { it.isNotBlank() }
                                 Surface(
                                     shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -458,14 +474,22 @@ fun SettingsScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = presetName,
+                                                text = if (activityName != null) {
+                                                    "$presetName • $activityName"
+                                                } else {
+                                                    presetName
+                                                },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        IconButton(onClick = { onUnbindApp(binding.packageName) }) {
+                                        IconButton(
+                                            onClick = {
+                                                onUnbindApp(binding.packageName, binding.activityClassName)
+                                            }
+                                        ) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
                                                 contentDescription = "Remove ${binding.appLabel}",

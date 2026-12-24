@@ -12,6 +12,11 @@ import com.example.model.InstalledAppInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class ForegroundAppSnapshot(
+    val packageName: String,
+    val activityClassName: String?
+)
+
 class ForegroundAppMonitor(private val context: Context) {
 
     fun hasUsageAccessPermission(): Boolean {
@@ -38,6 +43,10 @@ class ForegroundAppMonitor(private val context: Context) {
      * Returns null if Usage Access is not granted or no recent foreground transition was found.
      */
     fun detectCurrentForegroundPackage(lastKnownPackage: String? = null): String? {
+        return detectCurrentForegroundApp(lastKnownPackage)?.packageName
+    }
+
+    fun detectCurrentForegroundApp(lastKnownPackage: String? = null): ForegroundAppSnapshot? {
         if (!hasUsageAccessPermission()) return null
         val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return null
@@ -45,9 +54,11 @@ class ForegroundAppMonitor(private val context: Context) {
         val endTime = System.currentTimeMillis()
         val lookbackMs = if (lastKnownPackage == null) 120_000L else 20_000L
         val beginTime = endTime - lookbackMs
-        val events = usageStatsManager.queryEvents(beginTime, endTime) ?: return lastKnownPackage
+        val events = usageStatsManager.queryEvents(beginTime, endTime)
+            ?: return lastKnownPackage?.let { ForegroundAppSnapshot(it, null) }
 
         var latestPkg: String? = lastKnownPackage
+        var latestActivity: String? = null
         var latestTimestamp = 0L
         val event = UsageEvents.Event()
 
@@ -64,10 +75,11 @@ class ForegroundAppMonitor(private val context: Context) {
                 if (!pkg.isNullOrBlank() && pkg != "com.android.systemui") {
                     latestTimestamp = event.timeStamp
                     latestPkg = pkg
+                    latestActivity = event.className?.takeIf { it.isNotBlank() }
                 }
             }
         }
-        return latestPkg
+        return latestPkg?.let { ForegroundAppSnapshot(it, latestActivity) }
     }
 
     fun resolveAppLabel(packageName: String): String {

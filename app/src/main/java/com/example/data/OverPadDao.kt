@@ -29,20 +29,20 @@ interface OverPadDao {
     @Query("DELETE FROM presets WHERE id IN (:ids)")
     suspend fun deletePresetsByIds(ids: List<String>)
 
-    @Query("SELECT * FROM app_bindings ORDER BY appLabel ASC")
+    @Query("SELECT * FROM app_bindings ORDER BY appLabel ASC, activityClassName ASC")
     fun observeAllBindings(): Flow<List<AppBindingEntity>>
 
-    @Query("SELECT * FROM app_bindings ORDER BY appLabel ASC")
+    @Query("SELECT * FROM app_bindings ORDER BY appLabel ASC, activityClassName ASC")
     suspend fun getAllBindingsOnce(): List<AppBindingEntity>
 
-    @Query("SELECT * FROM app_bindings WHERE packageName = :packageName LIMIT 1")
-    suspend fun getBindingForPackage(packageName: String): AppBindingEntity?
+    @Query("SELECT * FROM app_bindings WHERE packageName = :packageName AND activityClassName = :activityClassName LIMIT 1")
+    suspend fun getBindingForTarget(packageName: String, activityClassName: String): AppBindingEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBinding(binding: AppBindingEntity)
 
-    @Query("DELETE FROM app_bindings WHERE packageName = :packageName")
-    suspend fun deleteBinding(packageName: String)
+    @Query("DELETE FROM app_bindings WHERE packageName = :packageName AND activityClassName = :activityClassName")
+    suspend fun deleteBinding(packageName: String, activityClassName: String)
 
     @Query("DELETE FROM app_bindings WHERE presetId = :presetId")
     suspend fun deleteBindingsForPreset(presetId: String)

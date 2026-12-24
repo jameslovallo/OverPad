@@ -38,9 +38,13 @@ data class PresetEntity(
     val sprintButton: String? = null
 )
 
-@Entity(tableName = "app_bindings")
+@Entity(
+    tableName = "app_bindings",
+    primaryKeys = ["packageName", "activityClassName"]
+)
 data class AppBindingEntity(
-    @PrimaryKey val packageName: String,
+    val packageName: String,
+    val activityClassName: String = "",
     val appLabel: String,
     val presetId: String,
     val updatedAt: Long = System.currentTimeMillis()

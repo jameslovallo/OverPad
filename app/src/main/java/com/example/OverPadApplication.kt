@@ -35,6 +35,7 @@ data class OverlayRuntimeState(
     val activePreset: ControllerPreset = GridSnapper.emptyPreset(),
     val detectedPackageName: String? = null,
     val detectedAppLabel: String? = null,
+    val detectedActivityClassName: String? = null,
     val autoMatchedByApp: Boolean = false,
     val isOverlaySettingsOpen: Boolean = false,
     val isOverlayEditMode: Boolean = false
@@ -206,21 +207,42 @@ class OverPadApplication : Application() {
         }
     }
 
+    private fun bindingForForeground(
+        foregroundPackage: String,
+        activityClassName: String?
+    ): AppPresetBinding? {
+        if (foregroundPackage == packageName) return null
+        val activity = activityClassName?.takeIf { it.isNotBlank() }
+        val activityBinding = if (activity != null) {
+            cachedBindings.firstOrNull {
+                it.packageName == foregroundPackage && it.activityClassName == activity
+            }
+        } else {
+            null
+        }
+        return activityBinding ?: cachedBindings.firstOrNull {
+            it.packageName == foregroundPackage && it.activityClassName.isNullOrBlank()
+        }
+    }
+
     private fun evaluateForegroundAppPreset() {
         if (!foregroundAppMonitor.hasUsageAccessPermission()) return
-        val currentPkg = foregroundAppMonitor.detectCurrentForegroundPackage(lastForegroundPackage)
-        if (currentPkg.isNullOrBlank()) return
+        val foreground = foregroundAppMonitor.detectCurrentForegroundApp(lastForegroundPackage) ?: return
+        val currentPkg = foreground.packageName
+        if (currentPkg.isBlank()) return
+
+        val previousRuntime = _overlayState.value
+        val currentActivity = foreground.activityClassName?.takeIf { it.isNotBlank() }
+            ?: previousRuntime.detectedActivityClassName.takeIf {
+                previousRuntime.detectedPackageName == currentPkg
+            }
 
         lastForegroundPackage = currentPkg
         if (currentPkg != suppressedAutoEnablePackage) {
             suppressedAutoEnablePackage = null
         }
 
-        val matchingBinding = if (currentPkg == packageName) {
-            null
-        } else {
-            cachedBindings.firstOrNull { it.packageName == currentPkg }
-        }
+        val matchingBinding = bindingForForeground(currentPkg, currentActivity)
         val runtime = _overlayState.value
 
         if (!runtime.isRunning) {
@@ -236,6 +258,7 @@ class OverPadApplication : Application() {
                         activePreset = targetPreset,
                         detectedPackageName = currentPkg,
                         detectedAppLabel = label,
+                        detectedActivityClassName = currentActivity,
                         autoMatchedByApp = true
                     )
                 }
@@ -249,12 +272,17 @@ class OverPadApplication : Application() {
             return
         }
 
+        val isNewForegroundApp = currentPkg != runtime.detectedPackageName
+        val activityChanged = !isNewForegroundApp &&
+            currentActivity != null &&
+            currentActivity != runtime.detectedActivityClassName
+
         if (matchingBinding != null) {
-            val isNewForegroundApp = currentPkg != runtime.detectedPackageName
-            if (isNewForegroundApp) {
+            if (isNewForegroundApp || activityChanged) {
                 manualOverrideForPackage = null
             }
             val shouldApplyPreset = isNewForegroundApp ||
+                (activityChanged && runtime.activePreset.id != matchingBinding.presetId) ||
                 (currentPkg != manualOverrideForPackage && runtime.activePreset.id != matchingBinding.presetId)
             if (shouldApplyPreset) {
                 val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
@@ -264,8 +292,19 @@ class OverPadApplication : Application() {
                     it.copy(
                         detectedPackageName = currentPkg,
                         detectedAppLabel = label,
+                        detectedActivityClassName = currentActivity,
                         autoMatchedByApp = true,
                         activePreset = targetPreset
+                    )
+                }
+            } else if (isNewForegroundApp || activityChanged) {
+                val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
+                updateOverlayState {
+                    it.copy(
+                        detectedPackageName = currentPkg,
+                        detectedAppLabel = label,
+                        detectedActivityClassName = currentActivity,
+                        autoMatchedByApp = true
                     )
                 }
             }
@@ -278,12 +317,13 @@ class OverPadApplication : Application() {
                 it.copy(
                     detectedPackageName = currentPkg,
                     detectedAppLabel = label,
+                    detectedActivityClassName = currentActivity,
                     autoMatchedByApp = false,
                     activePreset = defaultPreset
                 )
             }
             OverPadOverlayService.hide(this)
-        } else if (currentPkg != runtime.detectedPackageName) {
+        } else if (isNewForegroundApp || activityChanged) {
             manualOverrideForPackage = null
             val label = foregroundAppMonitor.resolveAppLabel(currentPkg)
             val defaultPreset = cachedPresets.firstOrNull { it.id == defaultPresetId } ?: runtime.activePreset
@@ -291,6 +331,7 @@ class OverPadApplication : Application() {
                 it.copy(
                     detectedPackageName = currentPkg,
                     detectedAppLabel = label,
+                    detectedActivityClassName = currentActivity,
                     autoMatchedByApp = false,
                     activePreset = defaultPreset
                 )

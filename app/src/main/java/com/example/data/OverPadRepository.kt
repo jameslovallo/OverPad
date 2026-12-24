@@ -18,7 +18,14 @@ class OverPadRepository(
     }
 
     val bindingsFlow: Flow<List<AppPresetBinding>> = dao.observeAllBindings().map { list ->
-        list.map { AppPresetBinding(it.packageName, it.appLabel, it.presetId) }
+        list.map {
+            AppPresetBinding(
+                packageName = it.packageName,
+                appLabel = it.appLabel,
+                presetId = it.presetId,
+                activityClassName = it.activityClassName.takeIf { className -> className.isNotBlank() }
+            )
+        }
     }
 
     val userSettingsFlow: Flow<OverPadUserSettings> = preferences.settingsFlow
@@ -56,18 +63,24 @@ class OverPadRepository(
         dao.deleteCustomPreset(presetId)
     }
 
-    suspend fun bindAppToPreset(packageName: String, appLabel: String, presetId: String) {
+    suspend fun bindAppToPreset(
+        packageName: String,
+        appLabel: String,
+        presetId: String,
+        activityClassName: String? = null
+    ) {
         dao.upsertBinding(
             AppBindingEntity(
                 packageName = packageName,
+                activityClassName = activityClassName?.trim().orEmpty(),
                 appLabel = appLabel,
                 presetId = presetId
             )
         )
     }
 
-    suspend fun unbindApp(packageName: String) {
-        dao.deleteBinding(packageName)
+    suspend fun unbindApp(packageName: String, activityClassName: String? = null) {
+        dao.deleteBinding(packageName, activityClassName?.trim().orEmpty())
     }
 
     suspend fun setDefaultPresetId(presetId: String) {
@@ -105,7 +118,12 @@ class OverPadRepository(
     suspend fun exportProfilesJson(): String {
         val presets = dao.getAllPresetsOnce().map { it.toDomain() }
         val bindings = dao.getAllBindingsOnce().map {
-            AppPresetBinding(it.packageName, it.appLabel, it.presetId)
+            AppPresetBinding(
+                packageName = it.packageName,
+                appLabel = it.appLabel,
+                presetId = it.presetId,
+                activityClassName = it.activityClassName.takeIf { className -> className.isNotBlank() }
+            )
         }
         val settings = preferences.settingsFlow.first()
         return ProfileBackupCodec.encodeBackup(
@@ -139,6 +157,7 @@ class OverPadRepository(
             dao.upsertBinding(
                 AppBindingEntity(
                     packageName = binding.packageName,
+                    activityClassName = binding.activityClassName?.trim().orEmpty(),
                     appLabel = binding.appLabel.ifBlank { binding.packageName },
                     presetId = binding.presetId
                 )

@@ -634,9 +634,9 @@ class OverPadOverlayService : Service() {
                         app.updateOverlayState { it.copy(activePreset = selected, autoMatchedByApp = false) }
                         serviceScope.launch { app.repository.setDefaultPresetId(selected.id) }
                     },
-                    onBindForegroundApp = { pkg, label, presetId ->
+                    onBindForegroundApp = { pkg, label, presetId, activityClassName ->
                         serviceScope.launch {
-                            app.repository.bindAppToPreset(pkg, label, presetId)
+                            app.repository.bindAppToPreset(pkg, label, presetId, activityClassName)
                             app.updateOverlayState { it.copy(autoMatchedByApp = true) }
                         }
                     },

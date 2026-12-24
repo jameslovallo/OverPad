@@ -187,15 +187,20 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun bindAppToPreset(packageName: String, appLabel: String, presetId: String) {
+    fun bindAppToPreset(
+        packageName: String,
+        appLabel: String,
+        presetId: String,
+        activityClassName: String?
+    ) {
         viewModelScope.launch {
-            repository.bindAppToPreset(packageName, appLabel, presetId)
+            repository.bindAppToPreset(packageName, appLabel, presetId, activityClassName)
         }
     }
 
-    fun unbindApp(packageName: String) {
+    fun unbindApp(packageName: String, activityClassName: String?) {
         viewModelScope.launch {
-            repository.unbindApp(packageName)
+            repository.unbindApp(packageName, activityClassName)
         }
     }
 
@@ -266,9 +271,14 @@ class OverPadViewModel(application: Application) : AndroidViewModel(application)
         app.updateOverlayState { it.copy(isOverlayEditMode = false) }
     }
 
-    fun bindOverlayAppToPreset(packageName: String, appLabel: String, presetId: String) {
+    fun bindOverlayAppToPreset(
+        packageName: String,
+        appLabel: String,
+        presetId: String,
+        activityClassName: String?
+    ) {
         viewModelScope.launch {
-            repository.bindAppToPreset(packageName, appLabel, presetId)
+            repository.bindAppToPreset(packageName, appLabel, presetId, activityClassName)
             app.updateOverlayState { it.copy(autoMatchedByApp = true) }
         }
     }

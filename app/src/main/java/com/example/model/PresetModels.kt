@@ -278,7 +278,8 @@ data class ControllerPreset(
 data class AppPresetBinding(
     val packageName: String,
     val appLabel: String,
-    val presetId: String
+    val presetId: String,
+    val activityClassName: String? = null
 )
 
 data class InstalledAppInfo(

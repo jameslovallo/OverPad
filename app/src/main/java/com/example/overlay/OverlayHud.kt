@@ -12,6 +12,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,7 +70,7 @@ fun OverlaySettingsHud(
     runtimeState: OverlayRuntimeState,
     allPresets: List<ControllerPreset>,
     onSelectPreset: (ControllerPreset) -> Unit,
-    onBindForegroundApp: (String, String, String) -> Unit,
+    onBindForegroundApp: (String, String, String, String?) -> Unit,
     onEnterEditMode: () -> Unit,
     onStopOverlay: () -> Unit,
     onDismiss: () -> Unit
@@ -75,7 +78,9 @@ fun OverlaySettingsHud(
     OverPadTheme {
         val preset = runtimeState.activePreset
         val detectedPackage = runtimeState.detectedPackageName
+        val detectedActivity = runtimeState.detectedActivityClassName?.takeIf { it.isNotBlank() }
         val isBound = runtimeState.autoMatchedByApp
+        var showBindOptions by rememberSaveable { mutableStateOf(false) }
 
         Box(
             modifier = Modifier
@@ -128,15 +133,7 @@ fun OverlaySettingsHud(
                     }
 
                     FilledTonalButton(
-                        onClick = {
-                            if (!detectedPackage.isNullOrBlank()) {
-                                onBindForegroundApp(
-                                    detectedPackage,
-                                    runtimeState.detectedAppLabel ?: detectedPackage,
-                                    preset.id
-                                )
-                            }
-                        },
+                        onClick = { showBindOptions = !showBindOptions },
                         enabled = !detectedPackage.isNullOrBlank(),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
@@ -167,6 +164,62 @@ fun OverlaySettingsHud(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    AnimatedVisibility(
+                        visible = showBindOptions && !detectedPackage.isNullOrBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                BindTargetRow(
+                                    icon = Icons.Default.Apps,
+                                    title = "Current app",
+                                    subtitle = runtimeState.detectedAppLabel ?: detectedPackage,
+                                    testTag = "hud_bind_current_app",
+                                    onClick = {
+                                        onBindForegroundApp(
+                                            detectedPackage,
+                                            runtimeState.detectedAppLabel ?: detectedPackage,
+                                            preset.id,
+                                            null
+                                        )
+                                        showBindOptions = false
+                                    }
+                                )
+                                if (detectedActivity != null) {
+                                    BindTargetRow(
+                                        icon = Icons.Default.Layers,
+                                        title = "Current activity",
+                                        subtitle = detectedActivity.substringAfterLast('.')
+                                            .ifBlank { detectedActivity },
+                                        testTag = "hud_bind_current_activity",
+                                        onClick = {
+                                            onBindForegroundApp(
+                                                detectedPackage,
+                                                runtimeState.detectedAppLabel ?: detectedPackage,
+                                                preset.id,
+                                                detectedActivity
+                                            )
+                                            showBindOptions = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Button(
@@ -287,6 +340,8 @@ private fun HudProfileSelector(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState())
                             .padding(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -352,6 +407,49 @@ private fun HudProfileSelector(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BindTargetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

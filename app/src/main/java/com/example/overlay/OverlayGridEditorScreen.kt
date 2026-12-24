@@ -460,7 +460,7 @@ fun OverlayGridEditorScreen(
             }
 
             val panelMargin = 16.dp
-            val panelWidth = minOf(560.dp, (maxWidth - panelMargin * 2).coerceAtLeast(0.dp))
+            val panelWidth = minOf(420.dp, (maxWidth - panelMargin * 2).coerceAtLeast(0.dp))
             val panelTravelPx = with(density) {
                 (maxWidth - panelWidth - panelMargin * 2).coerceAtLeast(0.dp).toPx()
             }

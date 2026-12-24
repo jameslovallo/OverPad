@@ -15,7 +15,8 @@ import com.squareup.moshi.Moshi
 data class AppPresetBackupBinding(
     val packageName: String,
     val appLabel: String,
-    val presetId: String
+    val presetId: String,
+    val activityClassName: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -53,7 +54,8 @@ object ProfileBackupCodec {
                 AppPresetBackupBinding(
                     packageName = it.packageName,
                     appLabel = it.appLabel,
-                    presetId = it.presetId
+                    presetId = it.presetId,
+                    activityClassName = it.activityClassName
                 )
             },
             defaultPresetId = defaultPresetId
