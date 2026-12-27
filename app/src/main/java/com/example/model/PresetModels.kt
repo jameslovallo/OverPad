@@ -373,7 +373,11 @@ object GridSnapper {
             xSteps = if (centerX) sized.xSteps else sized.xSteps.coerceAtLeast(0),
             bottomSteps = sized.bottomSteps.coerceAtLeast(0),
             doubleTapButton = doubleTapButton,
-            doubleTapMode = if (doubleTapButton != null) sized.doubleTapMode else StickDoubleTapMode.PRESS_ONCE
+            doubleTapMode = if (doubleTapButton != null) {
+                StickDoubleTapMode.normalized(sized.doubleTapMode)
+            } else {
+                StickDoubleTapMode.PRESS_ONCE
+            }
         )
     }
 

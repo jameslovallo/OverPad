@@ -49,9 +49,18 @@ fun isValidStickDoubleTapBinding(stick: ControlType, button: ControlType?): Bool
     button != null && isStickDoubleTapSource(stick) && button in STICK_DOUBLE_TAP_BUTTONS
 
 enum class StickDoubleTapMode(val label: String) {
-    PRESS_ONCE("Press once"),
+    PRESS_ONCE("Single press (each double tap)"),
     HOLD_UNTIL_LIFT("Hold until thumb lifted"),
-    HOLD_UNTIL_DOUBLE_TAP("Hold until double tap")
+    HOLD_UNTIL_DOUBLE_TAP("Toggle (double tap on, double tap off)");
+
+    companion object {
+        /** Modes offered in the editor. HOLD_UNTIL_LIFT is kept only to read old saved profiles. */
+        val selectable: List<StickDoubleTapMode> = listOf(PRESS_ONCE, HOLD_UNTIL_DOUBLE_TAP)
+
+        /** Maps the removed hold-until-lift mode to single press. */
+        fun normalized(mode: StickDoubleTapMode): StickDoubleTapMode =
+            if (mode == HOLD_UNTIL_LIFT) PRESS_ONCE else mode
+    }
 }
 
 enum class ButtonShape(val label: String) {

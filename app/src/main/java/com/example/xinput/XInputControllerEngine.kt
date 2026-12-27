@@ -75,7 +75,6 @@ class XInputControllerEngine(
     private var adsBindings: Map<ControlType, ControlType> = emptyMap()
     private val stickDoubleTapBindings = mutableMapOf<ControlType, StickDoubleTapBinding>()
     private val toggledDoubleTapSticks = mutableSetOf<ControlType>()
-    private val heldDoubleTapSticks = mutableSetOf<ControlType>()
     private val singleTapActiveSticks = mutableSetOf<ControlType>()
     private val singleTapReleaseJobs = mutableMapOf<ControlType, Job>()
     private val lastDoubleTapMs = mutableMapOf<ControlType, Long>()
@@ -161,7 +160,7 @@ class XInputControllerEngine(
         val safe = mutableMapOf<ControlType, StickDoubleTapBinding>()
         bindings.forEach { (stick, binding) ->
             if (isStickDoubleTapSource(stick) && isValidStickDoubleTapBinding(stick, binding?.button)) {
-                safe[stick] = binding!!
+                safe[stick] = binding!!.copy(mode = StickDoubleTapMode.normalized(binding.mode))
             }
         }
         synchronized(lock) {
@@ -171,7 +170,6 @@ class XInputControllerEngine(
             changed.forEach { stick ->
                 singleTapReleaseJobs.remove(stick)?.cancel()
                 singleTapActiveSticks.remove(stick)
-                heldDoubleTapSticks.remove(stick)
                 toggledDoubleTapSticks.remove(stick)
                 lastDoubleTapMs.remove(stick)
             }
@@ -181,7 +179,7 @@ class XInputControllerEngine(
         }
     }
 
-    /** Handles a double tap inside a stick area: press once, hold until thumb lift, or hold until next double tap. */
+    /** Handles a double tap inside a stick area: single press, or toggle until the next double tap. */
     fun onStickDoubleTap(stick: ControlType) {
         if (!isStickDoubleTapSource(stick)) return
         synchronized(lock) {
@@ -191,7 +189,7 @@ class XInputControllerEngine(
             if (last != null && now >= last && now - last < STICK_DOUBLE_TAP_DEBOUNCE_MS) return
             lastDoubleTapMs[stick] = now
             when (binding.mode) {
-                StickDoubleTapMode.PRESS_ONCE -> {
+                StickDoubleTapMode.PRESS_ONCE, StickDoubleTapMode.HOLD_UNTIL_LIFT -> {
                     singleTapReleaseJobs.remove(stick)?.cancel()
                     singleTapActiveSticks.add(stick)
                     publishLocked()
@@ -205,26 +203,12 @@ class XInputControllerEngine(
                         }
                     }
                 }
-                StickDoubleTapMode.HOLD_UNTIL_LIFT -> {
-                    heldDoubleTapSticks.add(stick)
-                    publishLocked()
-                }
                 StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP -> {
                     if (!toggledDoubleTapSticks.remove(stick)) {
                         toggledDoubleTapSticks.add(stick)
                     }
                     publishLocked()
                 }
-            }
-        }
-    }
-
-    /** Releases a hold-until-thumb-lifted double-tap button when the thumb leaves the stick area. */
-    fun onStickDoubleTapRelease(stick: ControlType) {
-        if (!isStickDoubleTapSource(stick)) return
-        synchronized(lock) {
-            if (heldDoubleTapSticks.remove(stick)) {
-                publishLocked()
             }
         }
     }
@@ -340,7 +324,6 @@ class XInputControllerEngine(
             singleTapReleaseJobs.values.forEach { it.cancel() }
             singleTapReleaseJobs.clear()
             singleTapActiveSticks.clear()
-            heldDoubleTapSticks.clear()
             toggledDoubleTapSticks.clear()
             lastDoubleTapMs.clear()
             sprintHoldJob?.cancel()
@@ -438,7 +421,7 @@ class XInputControllerEngine(
             }
         }
 
-        val activeDoubleTapSticks = toggledDoubleTapSticks + heldDoubleTapSticks + singleTapActiveSticks
+        val activeDoubleTapSticks = toggledDoubleTapSticks + singleTapActiveSticks
         activeDoubleTapSticks.forEach { stick ->
             stickDoubleTapBindings[stick]?.button?.let { heldControls.add(it) }
         }

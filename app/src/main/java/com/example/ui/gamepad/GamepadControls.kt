@@ -1690,7 +1690,6 @@ fun LeftMoveZoneSurface(
             currentTouchYCallback?.invoke(null)
             moveController.onUp()
             currentEngine?.updateLeftMoveZoneStick(0f, 0f)
-            currentEngine?.onStickDoubleTapRelease(ControlType.LEFT_STICK)
         }
     }
 
@@ -1738,9 +1737,7 @@ fun LeftMoveZoneSurface(
                                     it.id != activePointerId && it.pressed
                                 }
                                 if (handoff != null) {
-                                    if (doubleTapTracker.reset()) {
-                                        currentEngine?.onStickDoubleTapRelease(ControlType.LEFT_STICK)
-                                    }
+                                    doubleTapTracker.reset()
                                     activePointerId = handoff.id
                                     val out = moveController.onDown(handoff.position.x, handoff.position.y)
                                     anchorPos = Offset(out.anchorX, out.anchorY)
@@ -1754,14 +1751,13 @@ fun LeftMoveZoneSurface(
                                 } else {
                                     val liftedPointerId = activePointerId
                                     activePointerId = null
-                                    val wasDoubleTap = if (liftedPointerId != null && change != null) {
+                                    if (liftedPointerId != null && change != null) {
                                         doubleTapTracker.onUp(
                                             pointerId = liftedPointerId,
                                             position = change.position
                                         )
                                     } else {
                                         doubleTapTracker.reset()
-                                        false
                                     }
                                     moveController.onUp()
                                     activeMove = false
@@ -1770,9 +1766,6 @@ fun LeftMoveZoneSurface(
                                     lastEmittedX = 0f
                                     lastEmittedY = 0f
                                     currentEngine?.updateLeftMoveZoneStick(0f, 0f)
-                                    if (wasDoubleTap) {
-                                        currentEngine?.onStickDoubleTapRelease(ControlType.LEFT_STICK)
-                                    }
                                     change?.consume()
                                 }
                             } else {
@@ -1892,7 +1885,6 @@ fun FpsRightLookZoneSurface(
         onDispose {
             mouseLookFilter.reset()
             currentEngine?.updateFpsLookZoneStick(0f, 0f)
-            currentEngine?.onStickDoubleTapRelease(ControlType.RIGHT_STICK)
         }
     }
 
@@ -1955,23 +1947,19 @@ fun FpsRightLookZoneSurface(
                             if (change == null || !change.pressed) {
                                 val liftedPointerId = activePointerId
                                 activePointerId = null
-                                val wasDoubleTap = if (liftedPointerId != null && change != null) {
+                                if (liftedPointerId != null && change != null) {
                                     doubleTapTracker.onUp(
                                         pointerId = liftedPointerId,
                                         position = change.position
                                     )
                                 } else {
                                     doubleTapTracker.reset()
-                                    false
                                 }
                                 vsyncJob?.cancel()
                                 vsyncJob = null
                                 mouseLookFilter.reset()
                                 activeLook = false
                                 currentEngine?.updateFpsLookZoneStick(0f, 0f)
-                                if (wasDoubleTap) {
-                                    currentEngine?.onStickDoubleTapRelease(ControlType.RIGHT_STICK)
-                                }
                                 change?.consume()
                             } else {
                                 doubleTapTracker.onMove(change.id, change.position)

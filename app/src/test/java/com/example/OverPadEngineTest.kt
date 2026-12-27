@@ -351,7 +351,7 @@ class OverPadEngineTest {
     }
 
     @Test
-    fun stickDoubleTap_holdUntilThumbLiftedReleasesOnThumbUp() {
+    fun stickDoubleTap_legacyHoldUntilLiftRunsAsSinglePress() {
         val engine = XInputControllerEngine()
         engine.configureStickDoubleTapBindings(
             mapOf(
@@ -365,8 +365,15 @@ class OverPadEngineTest {
         engine.onStickDoubleTap(ControlType.LEFT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_L1))
 
-        engine.onStickDoubleTapRelease(ControlType.LEFT_STICK)
-        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_L1))
+        val released = runBlocking {
+            withTimeoutOrNull(2_000L) {
+                while (engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_L1)) {
+                    delay(10L)
+                }
+                true
+            }
+        }
+        assertTrue("Legacy hold-until-lift should release like a single press", released == true)
         assertTrue(engine.state.value.activeSources.isEmpty())
     }
 
@@ -384,10 +391,6 @@ class OverPadEngineTest {
         )
 
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
-        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
-
-        // Lifting the thumb does not release hold-until-double-tap mode.
-        engine.onStickDoubleTapRelease(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
 
         // A second call inside the debounce window does not undo the toggle.
@@ -457,6 +460,15 @@ class OverPadEngineTest {
         )
         assertEquals(ControlType.BUTTON_A, normalizedValid.doubleTapButton)
         assertEquals(StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP, normalizedValid.doubleTapMode)
+
+        val normalizedLegacy = GridSnapper.normalizePlacement(
+            ControlPlacement(
+                type = ControlType.LEFT_STICK,
+                doubleTapButton = ControlType.BUTTON_A,
+                doubleTapMode = StickDoubleTapMode.HOLD_UNTIL_LIFT
+            )
+        )
+        assertEquals(StickDoubleTapMode.PRESS_ONCE, normalizedLegacy.doubleTapMode)
 
         val normalizedButtonControl = GridSnapper.normalizePlacement(
             ControlPlacement(
