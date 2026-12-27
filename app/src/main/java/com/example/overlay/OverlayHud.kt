@@ -78,6 +78,7 @@ fun OverlaySettingsHud(
     OverPadTheme {
         val preset = runtimeState.activePreset
         val detectedPackage = runtimeState.detectedPackageName
+        val bindPackage = detectedPackage?.takeIf { it.isNotBlank() }
         val detectedActivity = runtimeState.detectedActivityClassName?.takeIf { it.isNotBlank() }
         val isBound = runtimeState.autoMatchedByApp
         var showBindOptions by rememberSaveable { mutableStateOf(false) }
@@ -167,56 +168,58 @@ fun OverlaySettingsHud(
                     }
 
                     AnimatedVisibility(
-                        visible = showBindOptions && !detectedPackage.isNullOrBlank(),
+                        visible = showBindOptions && bindPackage != null,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                BindTargetRow(
-                                    icon = Icons.Default.Apps,
-                                    title = "Current app",
-                                    subtitle = runtimeState.detectedAppLabel ?: detectedPackage,
-                                    testTag = "hud_bind_current_app",
-                                    onClick = {
-                                        onBindForegroundApp(
-                                            detectedPackage,
-                                            runtimeState.detectedAppLabel ?: detectedPackage,
-                                            preset.id,
-                                            null
-                                        )
-                                        showBindOptions = false
-                                    }
+                        bindPackage?.let { currentPackage ->
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
                                 )
-                                if (detectedActivity != null) {
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     BindTargetRow(
-                                        icon = Icons.Default.Layers,
-                                        title = "Current activity",
-                                        subtitle = detectedActivity.substringAfterLast('.')
-                                            .ifBlank { detectedActivity },
-                                        testTag = "hud_bind_current_activity",
+                                        icon = Icons.Default.Apps,
+                                        title = "Current app",
+                                        subtitle = runtimeState.detectedAppLabel ?: currentPackage,
+                                        testTag = "hud_bind_current_app",
                                         onClick = {
                                             onBindForegroundApp(
-                                                detectedPackage,
-                                                runtimeState.detectedAppLabel ?: detectedPackage,
+                                                currentPackage,
+                                                runtimeState.detectedAppLabel ?: currentPackage,
                                                 preset.id,
-                                                detectedActivity
+                                                null
                                             )
                                             showBindOptions = false
                                         }
                                     )
+                                    if (detectedActivity != null) {
+                                        BindTargetRow(
+                                            icon = Icons.Default.Layers,
+                                            title = "Current activity",
+                                            subtitle = detectedActivity.substringAfterLast('.')
+                                                .ifBlank { detectedActivity },
+                                            testTag = "hud_bind_current_activity",
+                                            onClick = {
+                                                onBindForegroundApp(
+                                                    currentPackage,
+                                                    runtimeState.detectedAppLabel ?: currentPackage,
+                                                    preset.id,
+                                                    detectedActivity
+                                                )
+                                                showBindOptions = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
