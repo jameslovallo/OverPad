@@ -1,0 +1,178 @@
+package com.example
+
+import android.view.KeyEvent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import com.example.model.ControlPlacement
+import com.example.model.ControlType
+import com.example.model.ControllerPreset
+import com.example.model.PresetCategory
+import com.example.model.StickDoubleTapMode
+import com.example.ui.gamepad.FpsRightLookZoneSurface
+import com.example.ui.gamepad.LeftMoveZoneSurface
+import com.example.xinput.StickDoubleTapBinding
+import com.example.xinput.XInputControllerEngine
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ZoneDoubleTapUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private var engineClockMs = 500_000L
+
+    private fun zonePreset(): ControllerPreset = ControllerPreset(
+        id = "zone_test",
+        name = "Zone Test",
+        description = "",
+        category = PresetCategory.CUSTOM,
+        isBuiltIn = false,
+        leftMoveZoneEnabled = true,
+        fpsRightZoneEnabled = true,
+        controls = listOf(
+            ControlPlacement(
+                type = ControlType.LEFT_STICK,
+                visible = false,
+                doubleTapButton = ControlType.BUTTON_A,
+                doubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+            ),
+            ControlPlacement(
+                type = ControlType.RIGHT_STICK,
+                visible = false,
+                doubleTapButton = ControlType.BUTTON_B,
+                doubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+            )
+        )
+    )
+
+    private fun newEngine(): XInputControllerEngine {
+        engineClockMs = 500_000L
+        val engine = XInputControllerEngine(clockMs = { engineClockMs })
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.LEFT_STICK to StickDoubleTapBinding(
+                    button = ControlType.BUTTON_A,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                ),
+                ControlType.RIGHT_STICK to StickDoubleTapBinding(
+                    button = ControlType.BUTTON_B,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                )
+            )
+        )
+        return engine
+    }
+
+    private fun setZones(engine: XInputControllerEngine) {
+        composeRule.setContent {
+            val preset = zonePreset()
+            Box(modifier = Modifier.fillMaxSize()) {
+                LeftMoveZoneSurface(
+                    preset = preset,
+                    engine = engine,
+                    showGuideOverlay = false,
+                    modifier = Modifier
+                        .fillMaxWidth(0.5f)
+                        .fillMaxHeight()
+                        .align(Alignment.CenterStart)
+                        .testTag("left_zone")
+                )
+                FpsRightLookZoneSurface(
+                    preset = preset,
+                    engine = engine,
+                    showGuideOverlay = false,
+                    modifier = Modifier
+                        .fillMaxWidth(0.5f)
+                        .fillMaxHeight()
+                        .align(Alignment.CenterEnd)
+                        .testTag("right_zone")
+                )
+            }
+        }
+    }
+
+    private fun performDoubleTap(tag: String, otherThumbOnLeftZone: Boolean = false) {
+        engineClockMs += 1_000L
+        if (!otherThumbOnLeftZone) {
+            composeRule.onNodeWithTag(tag).performTouchInput {
+                advanceEventTime(5_000L)
+                down(center)
+                advanceEventTime(30L)
+                up()
+                advanceEventTime(80L)
+                down(center)
+                advanceEventTime(30L)
+                up()
+            }
+        } else {
+            composeRule.onRoot().performTouchInput {
+                advanceEventTime(5_000L)
+                down(0, percentOffset(0.25f, 0.5f))
+                advanceEventTime(30L)
+                down(1, percentOffset(0.75f, 0.5f))
+                advanceEventTime(30L)
+                up(1)
+                advanceEventTime(80L)
+                down(1, percentOffset(0.75f, 0.5f))
+                advanceEventTime(30L)
+                up(1)
+                advanceEventTime(30L)
+                up(0)
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun rightLookZoneTogglesOnFirstDoubleTap() {
+        val engine = newEngine()
+        setZones(engine)
+
+        performDoubleTap("right_zone")
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+
+        performDoubleTap("right_zone")
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+    }
+
+    @Test
+    fun leftMoveZoneTogglesOnFirstDoubleTap() {
+        val engine = newEngine()
+        setZones(engine)
+
+        performDoubleTap("left_zone")
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+
+        performDoubleTap("left_zone")
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+    }
+
+    @Test
+    fun rightLookZoneTogglesOnFirstDoubleTapWhileLeftThumbIsDown() {
+        val engine = newEngine()
+        setZones(engine)
+
+        performDoubleTap("right_zone", otherThumbOnLeftZone = true)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+    }
+}
