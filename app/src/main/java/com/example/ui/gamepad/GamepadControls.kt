@@ -1674,8 +1674,6 @@ fun LeftMoveZoneSurface(
     val view = LocalView.current
     val moveController = remember { LeftMoveZoneController() }
     var activeMove by remember { mutableStateOf(false) }
-    var anchorPos by remember { mutableStateOf(Offset.Zero) }
-    var thumbPos by remember { mutableStateOf(Offset.Zero) }
 
     val currentEngine by rememberUpdatedState(engine)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
@@ -1717,9 +1715,7 @@ fun LeftMoveZoneSurface(
                                 ) {
                                     currentEngine?.onStickDoubleTap(ControlType.LEFT_STICK)
                                 }
-                                val out = moveController.onDown(down.position.x, down.position.y)
-                                anchorPos = Offset(out.anchorX, out.anchorY)
-                                thumbPos = Offset(out.thumbX, out.thumbY)
+                                moveController.onDown(down.position.x, down.position.y)
                                 activeMove = true
                                 currentTouchYCallback?.invoke(down.position.y)
                                 if (currentHaptics) {
@@ -1739,9 +1735,7 @@ fun LeftMoveZoneSurface(
                                 if (handoff != null) {
                                     doubleTapTracker.reset()
                                     activePointerId = handoff.id
-                                    val out = moveController.onDown(handoff.position.x, handoff.position.y)
-                                    anchorPos = Offset(out.anchorX, out.anchorY)
-                                    thumbPos = Offset(out.thumbX, out.thumbY)
+                                    moveController.onDown(handoff.position.x, handoff.position.y)
                                     activeMove = true
                                     currentTouchYCallback?.invoke(handoff.position.y)
                                     lastEmittedX = 0f
@@ -1775,8 +1769,6 @@ fun LeftMoveZoneSurface(
                                     y = change.position.y,
                                     densityPx = density.density
                                 )
-                                anchorPos = Offset(out.anchorX, out.anchorY)
-                                thumbPos = Offset(out.thumbX, out.thumbY)
                                 currentTouchYCallback?.invoke(change.position.y)
                                 if (
                                     abs(out.normX - lastEmittedX) > 0.0005f ||
@@ -1812,41 +1804,6 @@ fun LeftMoveZoneSurface(
                     text = if (activeMove) "TOUCH-MOVE ACTIVE" else "LEFT MOVE ZONE (TAP & DRAG)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TacticalEmerald.copy(alpha = 0.78f)
-                )
-            }
-        }
-        if (activeMove) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val ringRadius = 44.dp.toPx()
-                val puckRadius = 18.dp.toPx()
-                drawCircle(
-                    color = TacticalEmerald.copy(alpha = 0.14f),
-                    radius = ringRadius,
-                    center = anchorPos
-                )
-                drawCircle(
-                    color = TacticalEmerald.copy(alpha = 0.55f),
-                    radius = ringRadius,
-                    center = anchorPos,
-                    style = Stroke(width = 1.8.dp.toPx())
-                )
-                drawLine(
-                    color = TacticalEmerald.copy(alpha = 0.45f),
-                    start = anchorPos,
-                    end = thumbPos,
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(
-                    color = TacticalEmerald.copy(alpha = 0.48f),
-                    radius = puckRadius,
-                    center = thumbPos
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.75f),
-                    radius = puckRadius,
-                    center = thumbPos,
-                    style = Stroke(width = 1.5.dp.toPx())
                 )
             }
         }
