@@ -44,7 +44,10 @@ class ZoneDoubleTapUiTest {
 
     private var engineClockMs = 500_000L
 
-    private fun zonePreset(): ControllerPreset = ControllerPreset(
+    private fun zonePreset(
+        leftMode: StickDoubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP,
+        rightMode: StickDoubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+    ): ControllerPreset = ControllerPreset(
         id = "zone_test",
         name = "Zone Test",
         description = "",
@@ -57,38 +60,45 @@ class ZoneDoubleTapUiTest {
                 type = ControlType.LEFT_STICK,
                 visible = false,
                 doubleTapButton = ControlType.BUTTON_A,
-                doubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                doubleTapMode = leftMode
             ),
             ControlPlacement(
                 type = ControlType.RIGHT_STICK,
                 visible = false,
                 doubleTapButton = ControlType.BUTTON_B,
-                doubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                doubleTapMode = rightMode
             )
         )
     )
 
-    private fun newEngine(): XInputControllerEngine {
+    private fun newEngine(
+        leftMode: StickDoubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP,
+        rightMode: StickDoubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+    ): XInputControllerEngine {
         engineClockMs = 500_000L
         val engine = XInputControllerEngine(clockMs = { engineClockMs })
         engine.configureStickDoubleTapBindings(
             mapOf(
                 ControlType.LEFT_STICK to StickDoubleTapBinding(
                     button = ControlType.BUTTON_A,
-                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                    mode = leftMode
                 ),
                 ControlType.RIGHT_STICK to StickDoubleTapBinding(
                     button = ControlType.BUTTON_B,
-                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                    mode = rightMode
                 )
             )
         )
         return engine
     }
 
-    private fun setZones(engine: XInputControllerEngine) {
+    private fun setZones(
+        engine: XInputControllerEngine,
+        leftMode: StickDoubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP,
+        rightMode: StickDoubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+    ) {
         composeRule.setContent {
-            val preset = zonePreset()
+            val preset = zonePreset(leftMode = leftMode, rightMode = rightMode)
             Box(modifier = Modifier.fillMaxSize()) {
                 LeftMoveZoneSurface(
                     preset = preset,
@@ -203,6 +213,30 @@ class ZoneDoubleTapUiTest {
         performDoubleTap("left_zone")
         val pulsedOff = waitForTransitions(transitions, listOf(false, true, false))
         assertTrue("Left toggle off should release, send one press, then release", pulsedOff)
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+    }
+
+    @Test
+    fun rightLookZoneHoldUntilThumbLiftedReleasesOnLift() {
+        val engine = newEngine(rightMode = StickDoubleTapMode.HOLD_UNTIL_LIFT)
+        val transitions = recordButtonTransitions(engine, KeyEvent.KEYCODE_BUTTON_B)
+        setZones(engine, rightMode = StickDoubleTapMode.HOLD_UNTIL_LIFT)
+
+        performDoubleTap("right_zone")
+        val pulsed = waitForTransitions(transitions, listOf(true, false))
+        assertTrue("Right hold-until-lift should press on double tap and release on lift", pulsed)
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+    }
+
+    @Test
+    fun leftMoveZoneHoldUntilThumbLiftedReleasesOnLift() {
+        val engine = newEngine(leftMode = StickDoubleTapMode.HOLD_UNTIL_LIFT)
+        val transitions = recordButtonTransitions(engine, KeyEvent.KEYCODE_BUTTON_A)
+        setZones(engine, leftMode = StickDoubleTapMode.HOLD_UNTIL_LIFT)
+
+        performDoubleTap("left_zone")
+        val pulsed = waitForTransitions(transitions, listOf(true, false))
+        assertTrue("Left hold-until-lift should press on double tap and release on lift", pulsed)
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
     }
 

@@ -883,7 +883,7 @@ private fun DoubleTapModePicker(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
-        StickDoubleTapMode.selectable.forEach { mode ->
+        StickDoubleTapMode.entries.forEach { mode ->
             val isSelected = mode == selected
             Surface(
                 onClick = { onSelect(mode) },
