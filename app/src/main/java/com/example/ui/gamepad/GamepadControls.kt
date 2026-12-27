@@ -96,15 +96,16 @@ internal fun controlBorderColor(default: Color, flush: ControlEdgeFlush): Color 
 
 internal const val MAX_BUTTON_ICON_HEIGHT_FRACTION = 0.48f
 
-private const val DOUBLE_TAP_MAX_TAP_MS = 250L
-private const val DOUBLE_TAP_MAX_GAP_MS = 320L
-private const val ZONE_TAP_SLOP_DP = 16f
-private const val ZONE_DOUBLE_TAP_SLOP_DP = 48f
+private const val DOUBLE_TAP_MAX_TAP_MS = 350L
+private const val DOUBLE_TAP_MAX_SPAN_MS = 600L
+private const val ZONE_TAP_SLOP_DP = 24f
+private const val ZONE_DOUBLE_TAP_SLOP_DP = 64f
 
 /**
  * Detects a double tap on a single pointer stream.
  * A tap is a short touch that stays inside the tap slop.
- * A second tap near the first one inside the gap time triggers the double tap.
+ * A second touch-down near the first touch start, inside the double-tap time span,
+ * triggers the double tap when the first touch was not a drag.
  */
 internal class ZoneDoubleTapTracker(
     private val tapSlopPx: Float,
@@ -113,23 +114,27 @@ internal class ZoneDoubleTapTracker(
     private var activePointerId: PointerId? = null
     private var downPosition = Offset.Zero
     private var downTimeMs = 0L
-    private var movedPastTapSlop = false
-    private var lastTapUpMs = 0L
-    private var lastTapPosition = Offset.Zero
+    private var lastTouchDownMs = 0L
+    private var lastTouchDownPosition = Offset.Zero
+    private var lastTouchWasDrag = false
     private var doubleTapPointerId: PointerId? = null
 
     fun onDown(pointerId: PointerId, position: Offset, timeMs: Long): Boolean {
+        val isDoubleTap = lastTouchDownMs > 0L &&
+            !lastTouchWasDrag &&
+            timeMs - lastTouchDownMs <= DOUBLE_TAP_MAX_SPAN_MS &&
+            hypot(
+                position.x - lastTouchDownPosition.x,
+                position.y - lastTouchDownPosition.y
+            ) <= doubleTapSlopPx
+
         activePointerId = pointerId
         downPosition = position
         downTimeMs = timeMs
-        movedPastTapSlop = false
-        val gapMs = timeMs - lastTapUpMs
-        val tapDistance = hypot(position.x - lastTapPosition.x, position.y - lastTapPosition.y)
-        if (lastTapUpMs > 0L &&
-            gapMs <= DOUBLE_TAP_MAX_GAP_MS &&
-            tapDistance <= doubleTapSlopPx
-        ) {
-            lastTapUpMs = 0L
+        lastTouchDownMs = timeMs
+        lastTouchDownPosition = position
+        lastTouchWasDrag = false
+        if (isDoubleTap) {
             doubleTapPointerId = pointerId
             return true
         }
@@ -139,7 +144,7 @@ internal class ZoneDoubleTapTracker(
     fun onMove(pointerId: PointerId, position: Offset) {
         if (pointerId != activePointerId) return
         if (hypot(position.x - downPosition.x, position.y - downPosition.y) > tapSlopPx) {
-            movedPastTapSlop = true
+            lastTouchWasDrag = true
         }
     }
 
@@ -149,17 +154,14 @@ internal class ZoneDoubleTapTracker(
         activePointerId = null
         if (doubleTapPointerId == pointerId) {
             doubleTapPointerId = null
-            lastTapUpMs = 0L
+            lastTouchDownMs = 0L
+            lastTouchWasDrag = false
             return true
         }
-        val isTap = !movedPastTapSlop &&
-            timeMs - downTimeMs <= DOUBLE_TAP_MAX_TAP_MS &&
-            hypot(position.x - downPosition.x, position.y - downPosition.y) <= tapSlopPx
-        if (isTap) {
-            lastTapUpMs = timeMs
-            lastTapPosition = position
-        } else {
-            lastTapUpMs = 0L
+        val durationMs = timeMs - downTimeMs
+        val distance = hypot(position.x - downPosition.x, position.y - downPosition.y)
+        if (durationMs > DOUBLE_TAP_MAX_TAP_MS || distance > tapSlopPx) {
+            lastTouchWasDrag = true
         }
         return false
     }
@@ -169,8 +171,8 @@ internal class ZoneDoubleTapTracker(
         val wasDoubleTap = doubleTapPointerId != null
         activePointerId = null
         doubleTapPointerId = null
-        lastTapUpMs = 0L
-        movedPastTapSlop = false
+        lastTouchDownMs = 0L
+        lastTouchWasDrag = false
         return wasDoubleTap
     }
 }
