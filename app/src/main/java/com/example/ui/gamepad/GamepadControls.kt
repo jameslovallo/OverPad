@@ -96,16 +96,15 @@ internal fun controlBorderColor(default: Color, flush: ControlEdgeFlush): Color 
 
 internal const val MAX_BUTTON_ICON_HEIGHT_FRACTION = 0.48f
 
-private const val DOUBLE_TAP_MAX_TAP_MS = 350L
-private const val DOUBLE_TAP_MAX_SPAN_MS = 600L
-private const val ZONE_TAP_SLOP_DP = 24f
-private const val ZONE_DOUBLE_TAP_SLOP_DP = 64f
+private const val DOUBLE_TAP_MAX_SPAN_MS = 900L
+private const val ZONE_TAP_SLOP_DP = 40f
+private const val ZONE_DOUBLE_TAP_SLOP_DP = 80f
 
 /**
  * Detects a double tap on a single pointer stream.
- * A tap is a short touch that stays inside the tap slop.
  * A second touch-down near the first touch start, inside the double-tap time span,
  * triggers the double tap when the first touch was not a drag.
+ * The length of the first touch does not matter; only its movement does.
  */
 internal class ZoneDoubleTapTracker(
     private val tapSlopPx: Float,
@@ -113,7 +112,6 @@ internal class ZoneDoubleTapTracker(
 ) {
     private var activePointerId: PointerId? = null
     private var downPosition = Offset.Zero
-    private var downTimeMs = 0L
     private var lastTouchDownMs = 0L
     private var lastTouchDownPosition = Offset.Zero
     private var lastTouchWasDrag = false
@@ -130,7 +128,6 @@ internal class ZoneDoubleTapTracker(
 
         activePointerId = pointerId
         downPosition = position
-        downTimeMs = timeMs
         lastTouchDownMs = timeMs
         lastTouchDownPosition = position
         lastTouchWasDrag = false
@@ -149,7 +146,7 @@ internal class ZoneDoubleTapTracker(
     }
 
     /** Returns true when the lifted pointer was the double-tap pointer. */
-    fun onUp(pointerId: PointerId, position: Offset, timeMs: Long): Boolean {
+    fun onUp(pointerId: PointerId, position: Offset): Boolean {
         if (pointerId != activePointerId) return false
         activePointerId = null
         if (doubleTapPointerId == pointerId) {
@@ -158,9 +155,8 @@ internal class ZoneDoubleTapTracker(
             lastTouchWasDrag = false
             return true
         }
-        val durationMs = timeMs - downTimeMs
         val distance = hypot(position.x - downPosition.x, position.y - downPosition.y)
-        if (durationMs > DOUBLE_TAP_MAX_TAP_MS || distance > tapSlopPx) {
+        if (distance > tapSlopPx) {
             lastTouchWasDrag = true
         }
         return false
@@ -1761,8 +1757,7 @@ fun LeftMoveZoneSurface(
                                     val wasDoubleTap = if (liftedPointerId != null && change != null) {
                                         doubleTapTracker.onUp(
                                             pointerId = liftedPointerId,
-                                            position = change.position,
-                                            timeMs = change.uptimeMillis
+                                            position = change.position
                                         )
                                     } else {
                                         doubleTapTracker.reset()
@@ -1963,8 +1958,7 @@ fun FpsRightLookZoneSurface(
                                 val wasDoubleTap = if (liftedPointerId != null && change != null) {
                                     doubleTapTracker.onUp(
                                         pointerId = liftedPointerId,
-                                        position = change.position,
-                                        timeMs = change.uptimeMillis
+                                        position = change.position
                                     )
                                 } else {
                                     doubleTapTracker.reset()

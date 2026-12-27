@@ -372,7 +372,8 @@ class OverPadEngineTest {
 
     @Test
     fun stickDoubleTap_holdUntilDoubleTapHoldsButtonUntilNextDoubleTap() {
-        val engine = XInputControllerEngine()
+        var nowMs = 0L
+        val engine = XInputControllerEngine(clockMs = { nowMs })
         engine.configureStickDoubleTapBindings(
             mapOf(
                 ControlType.RIGHT_STICK to StickDoubleTapBinding(
@@ -389,9 +390,15 @@ class OverPadEngineTest {
         engine.onStickDoubleTapRelease(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
 
+        // A second call inside the debounce window does not undo the toggle.
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
+
+        nowMs += 500L
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
 
+        nowMs += 500L
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
         engine.configureStickDoubleTapBindings(
@@ -406,10 +413,12 @@ class OverPadEngineTest {
         assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
         assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_B))
 
+        nowMs += 500L
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
         engine.resetAll()
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+        nowMs += 500L
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
     }

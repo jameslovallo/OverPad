@@ -78,6 +78,7 @@ class XInputControllerEngine(
     private val heldDoubleTapSticks = mutableSetOf<ControlType>()
     private val singleTapActiveSticks = mutableSetOf<ControlType>()
     private val singleTapReleaseJobs = mutableMapOf<ControlType, Job>()
+    private val lastDoubleTapMs = mutableMapOf<ControlType, Long>()
     private var triggerDragAimEnabled = true
     private var packetCounter = 0L
 
@@ -172,6 +173,7 @@ class XInputControllerEngine(
                 singleTapActiveSticks.remove(stick)
                 heldDoubleTapSticks.remove(stick)
                 toggledDoubleTapSticks.remove(stick)
+                lastDoubleTapMs.remove(stick)
             }
             stickDoubleTapBindings.clear()
             stickDoubleTapBindings.putAll(safe)
@@ -184,6 +186,10 @@ class XInputControllerEngine(
         if (!isStickDoubleTapSource(stick)) return
         synchronized(lock) {
             val binding = stickDoubleTapBindings[stick] ?: return
+            val now = clockMs()
+            val last = lastDoubleTapMs[stick]
+            if (last != null && now >= last && now - last < STICK_DOUBLE_TAP_DEBOUNCE_MS) return
+            lastDoubleTapMs[stick] = now
             when (binding.mode) {
                 StickDoubleTapMode.PRESS_ONCE -> {
                     singleTapReleaseJobs.remove(stick)?.cancel()
@@ -336,6 +342,7 @@ class XInputControllerEngine(
             singleTapActiveSticks.clear()
             heldDoubleTapSticks.clear()
             toggledDoubleTapSticks.clear()
+            lastDoubleTapMs.clear()
             sprintHoldJob?.cancel()
             sprintHoldJob = null
             sprintActive = false
@@ -688,5 +695,6 @@ class XInputControllerEngine(
         const val ADS_STICK_SOURCE_THRESHOLD = 0.15f
         const val ADS_DPAD_DRAG_THRESHOLD = 0.35f
         const val STICK_DOUBLE_TAP_SINGLE_PRESS_MS = 100L
+        const val STICK_DOUBLE_TAP_DEBOUNCE_MS = 250L
     }
 }
