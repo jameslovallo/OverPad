@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.VerticalAlignBottom
@@ -54,6 +55,8 @@ import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +86,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -127,6 +131,7 @@ fun OverlayGridEditorScreen(
             mutableStateOf(preset.controls.firstOrNull { it.visible }?.type ?: ControlType.TRIGGER_RT)
         }
         var activeDragPlacement by remember { mutableStateOf<ControlPlacement?>(null) }
+        var controlMenuExpanded by remember { mutableStateOf(false) }
         var showHiddenTray by rememberSaveable { mutableStateOf(false) }
         var selectedGroup by remember(preset.id) { mutableStateOf<Set<ControlType>>(emptySet()) }
         var marqueeRect by remember { mutableStateOf<Rect?>(null) }
@@ -460,7 +465,12 @@ fun OverlayGridEditorScreen(
             }
 
             val panelMargin = 16.dp
-            val panelWidth = minOf(420.dp, (maxWidth - panelMargin * 2).coerceAtLeast(0.dp))
+            val panelWidth = if (maxWidth > maxHeight) {
+                // In landscape, cap the draggable settings modal to 1/3 of the screen width.
+                minOf(420.dp, maxWidth / 3)
+            } else {
+                minOf(420.dp, (maxWidth - panelMargin * 2).coerceAtLeast(0.dp))
+            }
             val panelTravelPx = with(density) {
                 (maxWidth - panelWidth - panelMargin * 2).coerceAtLeast(0.dp).toPx()
             }
@@ -568,22 +578,80 @@ fun OverlayGridEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            ControlGlyphBadge(
-                                controlType = selectedType,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                badgeSize = 32.dp,
-                                iconSize = 16.dp
-                            )
-                            Column(modifier = Modifier.weight(1f, fill = false)) {
-                                Text(
-                                    text = selectedType.displayName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Box(modifier = Modifier.weight(1f)) {
+                                Surface(
+                                    onClick = { controlMenuExpanded = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 40.dp)
+                                        .testTag("overlay_editor_control_dropdown")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ControlGlyphBadge(
+                                            controlType = selectedType,
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            badgeSize = 28.dp,
+                                            iconSize = 14.dp
+                                        )
+                                        Text(
+                                            text = selectedType.displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                            contentDescription = "Select control",
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = controlMenuExpanded,
+                                    onDismissRequest = { controlMenuExpanded = false }
+                                ) {
+                                    ControlType.entries.forEach { control ->
+                                        val placement = preset.placementFor(control)
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(text = control.displayName)
+                                                    if (!placement.visible) {
+                                                        Text(
+                                                            text = "Hidden",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = {
+                                                controlMenuExpanded = false
+                                                selectedType = control
+                                                selectedGroup = emptySet()
+                                            },
+                                            modifier = Modifier.testTag(
+                                                "overlay_editor_control_option_${control.name.lowercase()}"
+                                            )
+                                        )
+                                    }
+                                }
                             }
-                            ValueBadge(text = "${selectedPlacement.effectiveHeightDp().roundToInt()} dp")
+                            if (panelWidth >= 340.dp) {
+                                ValueBadge(text = "${selectedPlacement.effectiveHeightDp().roundToInt()} dp")
+                            }
                             if (selectedGroup.size > 1) {
                                 ValueBadge(text = "${selectedGroup.size} grouped")
                             }
