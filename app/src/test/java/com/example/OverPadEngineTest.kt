@@ -428,6 +428,83 @@ class OverPadEngineTest {
     }
 
     @Test
+    fun stickDoubleTap_toggleOffReleasesThenSendsOneShortPress() {
+        var nowMs = 0L
+        val engine = XInputControllerEngine(clockMs = { nowMs })
+        val transitions = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        engine.onStateUpdated = { state ->
+            val down = state.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR)
+            synchronized(transitions) {
+                if (transitions.lastOrNull() != down) transitions.add(down)
+            }
+        }
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.RIGHT_STICK to StickDoubleTapBinding(
+                    ControlType.BUTTON_R3,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                )
+            )
+        )
+
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR))
+
+        nowMs += 150L
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR))
+
+        val tail = runBlocking {
+            withTimeoutOrNull(2_000L) {
+                var seen: List<Boolean> = emptyList()
+                while (true) {
+                    seen = synchronized(transitions) { transitions.toList() }
+                    if (seen.size >= 5) break
+                    delay(5L)
+                }
+                seen.takeLast(3)
+            }
+        }
+        assertEquals(
+            "Toggle off should release, press the bound button once, then release",
+            listOf(false, true, false),
+            tail
+        )
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR))
+    }
+
+    @Test
+    fun stickDoubleTap_toggleOnRightAfterOffCancelsTheOffPulse() {
+        var nowMs = 0L
+        val engine = XInputControllerEngine(clockMs = { nowMs })
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.RIGHT_STICK to StickDoubleTapBinding(
+                    ControlType.BUTTON_R3,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                )
+            )
+        )
+
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR))
+
+        nowMs += 150L
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR))
+
+        nowMs += 150L
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR))
+
+        val stayedPressed = runBlocking {
+            delay(300L)
+            engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_THUMBR)
+        }
+        assertTrue("Off pulse must not release the new toggle-on state", stayedPressed)
+    }
+
+    @Test
     fun stickDoubleTap_legacyHoldUntilLiftPlacementAndRenderedStickRules() {
         val leftStick = ControlPlacement(type = ControlType.LEFT_STICK, visible = true)
         val rightStick = ControlPlacement(type = ControlType.RIGHT_STICK, visible = true)

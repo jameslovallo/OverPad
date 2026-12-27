@@ -77,6 +77,7 @@ class XInputControllerEngine(
     private val toggledDoubleTapSticks = mutableSetOf<ControlType>()
     private val singleTapActiveSticks = mutableSetOf<ControlType>()
     private val singleTapReleaseJobs = mutableMapOf<ControlType, Job>()
+    private val toggleOffPulseJobs = mutableMapOf<ControlType, Job>()
     private val lastDoubleTapMs = mutableMapOf<ControlType, Long>()
     private var triggerDragAimEnabled = true
     private var packetCounter = 0L
@@ -169,6 +170,7 @@ class XInputControllerEngine(
                 .filter { stickDoubleTapBindings[it] != safe[it] }
             changed.forEach { stick ->
                 singleTapReleaseJobs.remove(stick)?.cancel()
+                toggleOffPulseJobs.remove(stick)?.cancel()
                 singleTapActiveSticks.remove(stick)
                 toggledDoubleTapSticks.remove(stick)
                 lastDoubleTapMs.remove(stick)
@@ -190,6 +192,7 @@ class XInputControllerEngine(
             lastDoubleTapMs[stick] = now
             when (binding.mode) {
                 StickDoubleTapMode.PRESS_ONCE, StickDoubleTapMode.HOLD_UNTIL_LIFT -> {
+                    toggleOffPulseJobs.remove(stick)?.cancel()
                     singleTapReleaseJobs.remove(stick)?.cancel()
                     singleTapActiveSticks.add(stick)
                     publishLocked()
@@ -204,10 +207,37 @@ class XInputControllerEngine(
                     }
                 }
                 StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP -> {
-                    if (!toggledDoubleTapSticks.remove(stick)) {
+                    singleTapReleaseJobs.remove(stick)?.cancel()
+                    if (toggledDoubleTapSticks.remove(stick)) {
+                        // Turning the toggle off releases the held button. Send one short
+                        // press after it so a game button that toggles on press also flips off.
+                        singleTapActiveSticks.remove(stick)
+                        publishLocked()
+                        toggleOffPulseJobs.remove(stick)?.cancel()
+                        toggleOffPulseJobs[stick] = scope.launch {
+                            delay(STICK_DOUBLE_TAP_TOGGLE_OFF_GAP_MS)
+                            synchronized(lock) {
+                                if (toggledDoubleTapSticks.contains(stick)) {
+                                    toggleOffPulseJobs.remove(stick)
+                                    return@launch
+                                }
+                                singleTapActiveSticks.add(stick)
+                                publishLocked()
+                            }
+                            delay(STICK_DOUBLE_TAP_SINGLE_PRESS_MS)
+                            synchronized(lock) {
+                                toggleOffPulseJobs.remove(stick)
+                                if (singleTapActiveSticks.remove(stick)) {
+                                    publishLocked()
+                                }
+                            }
+                        }
+                    } else {
+                        toggleOffPulseJobs.remove(stick)?.cancel()
+                        singleTapActiveSticks.remove(stick)
                         toggledDoubleTapSticks.add(stick)
+                        publishLocked()
                     }
-                    publishLocked()
                 }
             }
         }
@@ -323,6 +353,8 @@ class XInputControllerEngine(
             controlDragVectors.clear()
             singleTapReleaseJobs.values.forEach { it.cancel() }
             singleTapReleaseJobs.clear()
+            toggleOffPulseJobs.values.forEach { it.cancel() }
+            toggleOffPulseJobs.clear()
             singleTapActiveSticks.clear()
             toggledDoubleTapSticks.clear()
             lastDoubleTapMs.clear()
@@ -678,6 +710,7 @@ class XInputControllerEngine(
         const val ADS_STICK_SOURCE_THRESHOLD = 0.15f
         const val ADS_DPAD_DRAG_THRESHOLD = 0.35f
         const val STICK_DOUBLE_TAP_SINGLE_PRESS_MS = 100L
+        const val STICK_DOUBLE_TAP_TOGGLE_OFF_GAP_MS = 30L
         const val STICK_DOUBLE_TAP_DEBOUNCE_MS = 100L
     }
 }

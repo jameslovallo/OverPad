@@ -21,6 +21,10 @@ import com.example.ui.gamepad.FpsRightLookZoneSurface
 import com.example.ui.gamepad.LeftMoveZoneSurface
 import com.example.xinput.StickDoubleTapBinding
 import com.example.xinput.XInputControllerEngine
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -142,9 +146,38 @@ class ZoneDoubleTapUiTest {
         composeRule.waitForIdle()
     }
 
+    private fun recordButtonTransitions(
+        engine: XInputControllerEngine,
+        keyCode: Int
+    ): MutableList<Boolean> {
+        val transitions = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        engine.onStateUpdated = { state ->
+            val down = state.isPressed(keyCode)
+            synchronized(transitions) {
+                if (transitions.lastOrNull() != down) transitions.add(down)
+            }
+        }
+        return transitions
+    }
+
+    private fun waitForTransitions(
+        transitions: MutableList<Boolean>,
+        expected: List<Boolean>
+    ): Boolean = runBlocking {
+        withTimeoutOrNull(2_000L) {
+            while (true) {
+                val tail = synchronized(transitions) { transitions.takeLast(expected.size) }
+                if (transitions.size >= expected.size && tail == expected) break
+                delay(5L)
+            }
+            true
+        } == true
+    }
+
     @Test
     fun rightLookZoneTogglesOnFirstDoubleTap() {
         val engine = newEngine()
+        val transitions = recordButtonTransitions(engine, KeyEvent.KEYCODE_BUTTON_B)
         setZones(engine)
 
         performDoubleTap("right_zone")
@@ -152,12 +185,15 @@ class ZoneDoubleTapUiTest {
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
 
         performDoubleTap("right_zone")
+        val pulsedOff = waitForTransitions(transitions, listOf(false, true, false))
+        assertTrue("Right toggle off should release, send one press, then release", pulsedOff)
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
     }
 
     @Test
     fun leftMoveZoneTogglesOnFirstDoubleTap() {
         val engine = newEngine()
+        val transitions = recordButtonTransitions(engine, KeyEvent.KEYCODE_BUTTON_A)
         setZones(engine)
 
         performDoubleTap("left_zone")
@@ -165,6 +201,8 @@ class ZoneDoubleTapUiTest {
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
 
         performDoubleTap("left_zone")
+        val pulsedOff = waitForTransitions(transitions, listOf(false, true, false))
+        assertTrue("Left toggle off should release, send one press, then release", pulsedOff)
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A))
     }
 
