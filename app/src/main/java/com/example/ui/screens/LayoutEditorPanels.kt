@@ -513,7 +513,13 @@ internal fun ControlInspectorPanel(
                 ) {
                     ButtonPickerDropdown(
                         title = "Double-tap button",
-                        subtitle = "Press this button when the stick area is double-tapped",
+                        subtitle = when (selectedControl) {
+                            ControlType.LEFT_STICK ->
+                                "Press this button when the move area is double-tapped"
+                            ControlType.RIGHT_STICK ->
+                                "Press this button when the look area is double-tapped"
+                            else -> "Press this button when the drag area is double-tapped"
+                        },
                         selected = selectedPlacement.doubleTapButton,
                         options = doubleTapOptions,
                         onSelect = { button ->

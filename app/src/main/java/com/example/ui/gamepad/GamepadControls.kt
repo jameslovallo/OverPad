@@ -98,6 +98,82 @@ internal const val MAX_BUTTON_ICON_HEIGHT_FRACTION = 0.48f
 
 private const val DOUBLE_TAP_MAX_TAP_MS = 250L
 private const val DOUBLE_TAP_MAX_GAP_MS = 320L
+private const val ZONE_TAP_SLOP_DP = 16f
+private const val ZONE_DOUBLE_TAP_SLOP_DP = 48f
+
+/**
+ * Detects a double tap on a single pointer stream.
+ * A tap is a short touch that stays inside the tap slop.
+ * A second tap near the first one inside the gap time triggers the double tap.
+ */
+internal class ZoneDoubleTapTracker(
+    private val tapSlopPx: Float,
+    private val doubleTapSlopPx: Float
+) {
+    private var activePointerId: PointerId? = null
+    private var downPosition = Offset.Zero
+    private var downTimeMs = 0L
+    private var movedPastTapSlop = false
+    private var lastTapUpMs = 0L
+    private var lastTapPosition = Offset.Zero
+    private var doubleTapPointerId: PointerId? = null
+
+    fun onDown(pointerId: PointerId, position: Offset, timeMs: Long): Boolean {
+        activePointerId = pointerId
+        downPosition = position
+        downTimeMs = timeMs
+        movedPastTapSlop = false
+        val gapMs = timeMs - lastTapUpMs
+        val tapDistance = hypot(position.x - lastTapPosition.x, position.y - lastTapPosition.y)
+        if (lastTapUpMs > 0L &&
+            gapMs <= DOUBLE_TAP_MAX_GAP_MS &&
+            tapDistance <= doubleTapSlopPx
+        ) {
+            lastTapUpMs = 0L
+            doubleTapPointerId = pointerId
+            return true
+        }
+        return false
+    }
+
+    fun onMove(pointerId: PointerId, position: Offset) {
+        if (pointerId != activePointerId) return
+        if (hypot(position.x - downPosition.x, position.y - downPosition.y) > tapSlopPx) {
+            movedPastTapSlop = true
+        }
+    }
+
+    /** Returns true when the lifted pointer was the double-tap pointer. */
+    fun onUp(pointerId: PointerId, position: Offset, timeMs: Long): Boolean {
+        if (pointerId != activePointerId) return false
+        activePointerId = null
+        if (doubleTapPointerId == pointerId) {
+            doubleTapPointerId = null
+            lastTapUpMs = 0L
+            return true
+        }
+        val isTap = !movedPastTapSlop &&
+            timeMs - downTimeMs <= DOUBLE_TAP_MAX_TAP_MS &&
+            hypot(position.x - downPosition.x, position.y - downPosition.y) <= tapSlopPx
+        if (isTap) {
+            lastTapUpMs = timeMs
+            lastTapPosition = position
+        } else {
+            lastTapUpMs = 0L
+        }
+        return false
+    }
+
+    /** Clears all state. Returns true when a double tap was still in progress. */
+    fun reset(): Boolean {
+        val wasDoubleTap = doubleTapPointerId != null
+        activePointerId = null
+        doubleTapPointerId = null
+        lastTapUpMs = 0L
+        movedPastTapSlop = false
+        return wasDoubleTap
+    }
+}
 
 internal fun buttonIconSizeDp(
     buttonWidthDp: Float,
@@ -191,10 +267,7 @@ fun GamepadControlNode(
                         }
                     },
                     grouped = flushEdges.grouped,
-                    onTouchDown = { performHaptic() },
-                    doubleTapEnabled = placement.doubleTapButton != null,
-                    onDoubleTap = { engine?.onStickDoubleTap(type) },
-                    onDoubleTapRelease = { engine?.onStickDoubleTapRelease(type) }
+                    onTouchDown = { performHaptic() }
                 )
             }
 
@@ -299,27 +372,19 @@ private fun ThumbstickWidget(
     icons: List<ControlIcon> = emptyList(),
     grouped: Boolean = false,
     onDeflect: (Float, Float) -> Unit,
-    onTouchDown: () -> Unit,
-    doubleTapEnabled: Boolean = false,
-    onDoubleTap: () -> Unit = {},
-    onDoubleTapRelease: () -> Unit = {}
+    onTouchDown: () -> Unit
 ) {
     var normX by remember { mutableFloatStateOf(0f) }
     var normY by remember { mutableFloatStateOf(0f) }
     var active by remember { mutableStateOf(false) }
 
     val density = LocalDensity.current
-    val tapSlopPx = with(density) { 16.dp.toPx() }
-    val doubleTapSlopPx = with(density) { 48.dp.toPx() }
     val scope = rememberCoroutineScope()
     val mouseFilter = remember { TouchMouseLookFilter() }
     val currentInvertY by rememberUpdatedState(invertY)
     val currentSensitivity by rememberUpdatedState(sensitivity)
     val currentAntiDeadzone by rememberUpdatedState(antiDeadzone)
     val currentOnDeflect by rememberUpdatedState(onDeflect)
-    val currentDoubleTapEnabled by rememberUpdatedState(doubleTapEnabled)
-    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
-    val currentOnDoubleTapRelease by rememberUpdatedState(onDoubleTapRelease)
 
     DisposableEffect(Unit) {
         onDispose {
@@ -334,12 +399,6 @@ private fun ThumbstickWidget(
                 var prevPos = Offset.Zero
                 var prevTimeMs = 0L
                 var vsyncJob: Job? = null
-                var downPosition = Offset.Zero
-                var downTimeMs = 0L
-                var movedPastTapSlop = false
-                var lastTapUpMs = 0L
-                var lastTapPosition = Offset.Zero
-                var doubleTapPointerId: PointerId? = null
 
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
@@ -348,24 +407,6 @@ private fun ThumbstickWidget(
                         if (down != null) {
                             activePointerId = down.id
                             active = true
-                            downPosition = down.position
-                            downTimeMs = down.uptimeMillis
-                            movedPastTapSlop = false
-                            if (currentDoubleTapEnabled) {
-                                val gapMs = down.uptimeMillis - lastTapUpMs
-                                val tapDistance = hypot(
-                                    down.position.x - lastTapPosition.x,
-                                    down.position.y - lastTapPosition.y
-                                )
-                                if (lastTapUpMs > 0L &&
-                                    gapMs <= DOUBLE_TAP_MAX_GAP_MS &&
-                                    tapDistance <= doubleTapSlopPx
-                                ) {
-                                    lastTapUpMs = 0L
-                                    doubleTapPointerId = down.id
-                                    currentOnDoubleTap()
-                                }
-                            }
                             onTouchDown()
                             if (mouseLookMode) {
                                 prevPos = down.position
@@ -416,8 +457,6 @@ private fun ThumbstickWidget(
                     } else {
                         val change = event.changes.firstOrNull { it.id == activePointerId }
                         if (change == null || !change.pressed) {
-                            val wasDoubleTapPointer = doubleTapPointerId != null &&
-                                doubleTapPointerId == activePointerId
                             activePointerId = null
                             vsyncJob?.cancel()
                             vsyncJob = null
@@ -426,35 +465,8 @@ private fun ThumbstickWidget(
                             normX = 0f
                             normY = 0f
                             currentOnDeflect(0f, 0f)
-                            if (wasDoubleTapPointer) {
-                                doubleTapPointerId = null
-                                currentOnDoubleTapRelease()
-                                lastTapUpMs = 0L
-                            } else if (change != null) {
-                                val isTap = !movedPastTapSlop &&
-                                    change.uptimeMillis - downTimeMs <= DOUBLE_TAP_MAX_TAP_MS &&
-                                    hypot(
-                                        change.position.x - downPosition.x,
-                                        change.position.y - downPosition.y
-                                    ) <= tapSlopPx
-                                if (currentDoubleTapEnabled && isTap) {
-                                    lastTapUpMs = change.uptimeMillis
-                                    lastTapPosition = change.position
-                                } else {
-                                    lastTapUpMs = 0L
-                                }
-                            } else {
-                                lastTapUpMs = 0L
-                            }
                             change?.consume()
                         } else {
-                            if (hypot(
-                                    change.position.x - downPosition.x,
-                                    change.position.y - downPosition.y
-                                ) > tapSlopPx
-                            ) {
-                                movedPastTapSlop = true
-                            }
                             if (mouseLookMode) {
                                 val deltaPx = change.position - prevPos
                                 prevPos = change.position
@@ -1670,6 +1682,9 @@ fun LeftMoveZoneSurface(
     val currentEngine by rememberUpdatedState(engine)
     val currentHaptics by rememberUpdatedState(hapticsEnabled)
     val currentTouchYCallback by rememberUpdatedState(onActiveTouchYChanged)
+    val currentDoubleTapEnabled by rememberUpdatedState(
+        preset.placementFor(ControlType.LEFT_STICK).doubleTapButton != null
+    )
 
     DisposableEffect(Unit) {
         onDispose {
@@ -1677,12 +1692,17 @@ fun LeftMoveZoneSurface(
             currentTouchYCallback?.invoke(null)
             moveController.onUp()
             currentEngine?.updateLeftMoveZoneStick(0f, 0f)
+            currentEngine?.onStickDoubleTapRelease(ControlType.LEFT_STICK)
         }
     }
 
     Box(
         modifier = modifier
             .pointerInput(preset.leftMoveZoneEnabled) {
+                val doubleTapTracker = ZoneDoubleTapTracker(
+                    tapSlopPx = ZONE_TAP_SLOP_DP.dp.toPx(),
+                    doubleTapSlopPx = ZONE_DOUBLE_TAP_SLOP_DP.dp.toPx()
+                )
                 awaitPointerEventScope {
                     var activePointerId: PointerId? = null
                     var lastEmittedX = 0f
@@ -1695,6 +1715,11 @@ fun LeftMoveZoneSurface(
                             if (down != null) {
                                 activePointerId = down.id
                                 view.parent?.requestDisallowInterceptTouchEvent(true)
+                                if (currentDoubleTapEnabled &&
+                                    doubleTapTracker.onDown(down.id, down.position, down.uptimeMillis)
+                                ) {
+                                    currentEngine?.onStickDoubleTap(ControlType.LEFT_STICK)
+                                }
                                 val out = moveController.onDown(down.position.x, down.position.y)
                                 anchorPos = Offset(out.anchorX, out.anchorY)
                                 thumbPos = Offset(out.thumbX, out.thumbY)
@@ -1715,6 +1740,9 @@ fun LeftMoveZoneSurface(
                                     it.id != activePointerId && it.pressed
                                 }
                                 if (handoff != null) {
+                                    if (doubleTapTracker.reset()) {
+                                        currentEngine?.onStickDoubleTapRelease(ControlType.LEFT_STICK)
+                                    }
                                     activePointerId = handoff.id
                                     val out = moveController.onDown(handoff.position.x, handoff.position.y)
                                     anchorPos = Offset(out.anchorX, out.anchorY)
@@ -1726,7 +1754,18 @@ fun LeftMoveZoneSurface(
                                     currentEngine?.updateLeftMoveZoneStick(0f, 0f)
                                     event.changes.forEach { it.consume() }
                                 } else {
+                                    val liftedPointerId = activePointerId
                                     activePointerId = null
+                                    val wasDoubleTap = if (liftedPointerId != null && change != null) {
+                                        doubleTapTracker.onUp(
+                                            pointerId = liftedPointerId,
+                                            position = change.position,
+                                            timeMs = change.uptimeMillis
+                                        )
+                                    } else {
+                                        doubleTapTracker.reset()
+                                        false
+                                    }
                                     moveController.onUp()
                                     activeMove = false
                                     view.parent?.requestDisallowInterceptTouchEvent(false)
@@ -1734,9 +1773,13 @@ fun LeftMoveZoneSurface(
                                     lastEmittedX = 0f
                                     lastEmittedY = 0f
                                     currentEngine?.updateLeftMoveZoneStick(0f, 0f)
+                                    if (wasDoubleTap) {
+                                        currentEngine?.onStickDoubleTapRelease(ControlType.LEFT_STICK)
+                                    }
                                     change?.consume()
                                 }
                             } else {
+                                doubleTapTracker.onMove(change.id, change.position)
                                 val out = moveController.onMove(
                                     x = change.position.x,
                                     y = change.position.y,
@@ -1844,17 +1887,25 @@ fun FpsRightLookZoneSurface(
     val currentInvertY by rememberUpdatedState(preset.invertRightY)
     val currentAntiDeadzone by rememberUpdatedState(antiDeadzone)
     val currentEngine by rememberUpdatedState(engine)
+    val currentDoubleTapEnabled by rememberUpdatedState(
+        preset.placementFor(ControlType.RIGHT_STICK).doubleTapButton != null
+    )
 
     DisposableEffect(Unit) {
         onDispose {
             mouseLookFilter.reset()
             currentEngine?.updateFpsLookZoneStick(0f, 0f)
+            currentEngine?.onStickDoubleTapRelease(ControlType.RIGHT_STICK)
         }
     }
 
     Box(
         modifier = modifier
             .pointerInput(preset.fpsRightZoneEnabled) {
+                val doubleTapTracker = ZoneDoubleTapTracker(
+                    tapSlopPx = ZONE_TAP_SLOP_DP.dp.toPx(),
+                    doubleTapSlopPx = ZONE_DOUBLE_TAP_SLOP_DP.dp.toPx()
+                )
                 awaitPointerEventScope {
                     var activePointerId: PointerId? = null
                     var prevPos = Offset.Zero
@@ -1867,6 +1918,11 @@ fun FpsRightLookZoneSurface(
                             val down = event.changes.firstOrNull { it.pressed }
                             if (down != null) {
                                 activePointerId = down.id
+                                if (currentDoubleTapEnabled &&
+                                    doubleTapTracker.onDown(down.id, down.position, down.uptimeMillis)
+                                ) {
+                                    currentEngine?.onStickDoubleTap(ControlType.RIGHT_STICK)
+                                }
                                 prevPos = down.position
                                 prevTimeMs = down.uptimeMillis
                                 activeLook = true
@@ -1900,14 +1956,29 @@ fun FpsRightLookZoneSurface(
                         } else {
                             val change = event.changes.firstOrNull { it.id == activePointerId }
                             if (change == null || !change.pressed) {
+                                val liftedPointerId = activePointerId
                                 activePointerId = null
+                                val wasDoubleTap = if (liftedPointerId != null && change != null) {
+                                    doubleTapTracker.onUp(
+                                        pointerId = liftedPointerId,
+                                        position = change.position,
+                                        timeMs = change.uptimeMillis
+                                    )
+                                } else {
+                                    doubleTapTracker.reset()
+                                    false
+                                }
                                 vsyncJob?.cancel()
                                 vsyncJob = null
                                 mouseLookFilter.reset()
                                 activeLook = false
                                 currentEngine?.updateFpsLookZoneStick(0f, 0f)
+                                if (wasDoubleTap) {
+                                    currentEngine?.onStickDoubleTapRelease(ControlType.RIGHT_STICK)
+                                }
                                 change?.consume()
                             } else {
+                                doubleTapTracker.onMove(change.id, change.position)
                                 val deltaPx = change.position - prevPos
                                 prevPos = change.position
                                 val eventDtMs = (change.uptimeMillis - prevTimeMs).coerceIn(1L, 50L).toFloat()
