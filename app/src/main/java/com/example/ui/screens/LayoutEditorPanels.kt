@@ -659,7 +659,15 @@ internal fun SticksPanel(
             touchZoneTitle = "Right Half Look",
             touchZoneChecked = preset.fpsRightZoneEnabled,
             onTouchZoneChange = { enabled ->
-                onUpdatePreset(preset.copy(fpsRightZoneEnabled = enabled))
+                val updatedControls = preset.controls.map {
+                    if (it.type == ControlType.RIGHT_STICK) it.copy(visible = !enabled) else it
+                }
+                onUpdatePreset(
+                    preset.copy(
+                        fpsRightZoneEnabled = enabled,
+                        controls = updatedControls
+                    )
+                )
             }
         )
         AimControlPanel(
@@ -707,7 +715,15 @@ internal fun SelectedControlOptionsPanel(
         )
     }
     val onRightLookZoneChange: (Boolean) -> Unit = { enabled ->
-        onUpdatePreset(preset.copy(fpsRightZoneEnabled = enabled))
+        val updatedControls = preset.controls.map {
+            if (it.type == ControlType.RIGHT_STICK) it.copy(visible = !enabled) else it
+        }
+        onUpdatePreset(
+            preset.copy(
+                fpsRightZoneEnabled = enabled,
+                controls = updatedControls
+            )
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ControlInspectorPanel(

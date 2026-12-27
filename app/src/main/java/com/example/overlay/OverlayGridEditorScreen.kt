@@ -371,7 +371,7 @@ fun OverlayGridEditorScreen(
                 }
 
                 val renderedControls = preset.controls.mapNotNull { placement ->
-                    if (placement.visible || placement.type == selectedType) {
+                    if (preset.isControlRendered(placement) || placement.type == selectedType) {
                         val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
                             ?: groupDragPlacements[placement.type]
                             ?: placement

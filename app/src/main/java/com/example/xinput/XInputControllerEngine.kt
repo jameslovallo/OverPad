@@ -678,6 +678,6 @@ class XInputControllerEngine(
         const val ADS_STICK_SOURCE_THRESHOLD = 0.15f
         const val ADS_DPAD_DRAG_THRESHOLD = 0.35f
         const val STICK_DOUBLE_TAP_SINGLE_PRESS_MS = 100L
-        const val STICK_DOUBLE_TAP_DEBOUNCE_MS = 250L
+        const val STICK_DOUBLE_TAP_DEBOUNCE_MS = 100L
     }
 }

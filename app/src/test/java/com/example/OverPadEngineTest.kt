@@ -393,11 +393,12 @@ class OverPadEngineTest {
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
 
-        // A second call inside the debounce window does not undo the toggle.
+        // A repeat call inside the debounce window does not undo the toggle.
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
 
-        nowMs += 500L
+        // A fast second double tap still toggles.
+        nowMs += 150L
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
 
@@ -424,6 +425,26 @@ class OverPadEngineTest {
         nowMs += 500L
         engine.onStickDoubleTap(ControlType.RIGHT_STICK)
         assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+    }
+
+    @Test
+    fun stickDoubleTap_legacyHoldUntilLiftPlacementAndRenderedStickRules() {
+        val leftStick = ControlPlacement(type = ControlType.LEFT_STICK, visible = true)
+        val rightStick = ControlPlacement(type = ControlType.RIGHT_STICK, visible = true)
+        val buttonA = ControlPlacement(type = ControlType.BUTTON_A, visible = true)
+        val preset = testPreset(controls = listOf(leftStick, rightStick, buttonA)).copy(
+            leftMoveZoneEnabled = true,
+            fpsRightZoneEnabled = true
+        )
+
+        // An enabled drag zone replaces the drawn stick control.
+        assertFalse(preset.isControlRendered(leftStick))
+        assertFalse(preset.isControlRendered(rightStick))
+        assertTrue(preset.isControlRendered(buttonA))
+
+        val zonesOff = preset.copy(leftMoveZoneEnabled = false, fpsRightZoneEnabled = false)
+        assertTrue(zonesOff.isControlRendered(leftStick))
+        assertTrue(zonesOff.isControlRendered(rightStick))
     }
 
     @Test

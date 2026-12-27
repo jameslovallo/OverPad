@@ -281,7 +281,7 @@ fun SandboxScreen(
                         )
 
                         val renderedControls = activePreset.controls
-                            .filter { it.visible && it.type != ControlType.SETTINGS }
+                            .filter { activePreset.isControlRendered(it) && it.type != ControlType.SETTINGS }
                             .map { placement ->
                                 placement to placement.resolveBoundsPx(
                                     canvasWidthPx = widthPx,

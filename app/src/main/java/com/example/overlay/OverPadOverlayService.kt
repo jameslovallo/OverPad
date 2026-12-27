@@ -390,7 +390,7 @@ class OverPadOverlayService : Service() {
         }
 
         // 2. Individual visible control windows (allows touches on empty space to pass through to underlying app)
-        preset.controls.filter { it.visible || !it.type.canHide }.forEach { placement ->
+        preset.controls.filter { preset.isControlRendered(it) }.forEach { placement ->
             attachControlWindow(placement, preset, screenW, screenH)
         }
     }
@@ -563,7 +563,7 @@ class OverPadOverlayService : Service() {
         val widthPx = bounds.width.coerceAtLeast(1)
         val heightPx = bounds.height.coerceAtLeast(1)
         val neighborBounds = preset.controls
-            .filter { it.visible || !it.type.canHide }
+            .filter { preset.isControlRendered(it) }
             .map {
                 it.resolveBoundsPx(
                     canvasWidthPx = screenW.toFloat(),

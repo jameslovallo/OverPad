@@ -259,6 +259,17 @@ data class ControllerPreset(
             ?: ControlPlacement(type = type, visible = false)
     }
 
+    /** True when this control is drawn. An enabled drag zone replaces its drawn stick control. */
+    fun isControlRendered(placement: ControlPlacement): Boolean {
+        val forcedVisible = !placement.type.canHide
+        val replacedByZone = when (placement.type) {
+            ControlType.LEFT_STICK -> leftMoveZoneEnabled
+            ControlType.RIGHT_STICK -> fpsRightZoneEnabled
+            else -> false
+        }
+        return (placement.visible || forcedVisible) && !replacedByZone
+    }
+
     fun updatePlacement(updated: ControlPlacement): ControllerPreset {
         val exists = controls.any { it.type == updated.type }
         val next = if (exists) {

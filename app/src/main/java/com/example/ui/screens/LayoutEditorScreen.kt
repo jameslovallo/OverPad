@@ -832,7 +832,7 @@ private fun EditorCanvasStage(
                     }
 
                     val renderedControls = preset.controls.mapNotNull { placement ->
-                        if (placement.visible || placement.type == selectedControl) {
+                        if (preset.isControlRendered(placement) || placement.type == selectedControl) {
                             val rendered = activeDragPlacement?.takeIf { it.type == placement.type }
                                 ?: groupDragPlacements[placement.type]
                                 ?: placement

@@ -484,7 +484,7 @@ private fun SplitViewOverlaySurface(
                     )
 
                     val renderedControls = overlayState.activePreset.controls
-                        .filter { it.visible || !it.type.canHide }
+                        .filter { overlayState.activePreset.isControlRendered(it) }
                         .map { placement ->
                             placement to placement.resolveBoundsPx(
                                 canvasWidthPx = widthPx,
