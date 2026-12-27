@@ -3,7 +3,10 @@ package com.example.xinput
 import android.view.KeyEvent
 import com.example.model.ControlType
 import com.example.model.SPRINT_BUTTON_CONTROLS
+import com.example.model.StickDoubleTapMode
+import com.example.model.isStickDoubleTapSource
 import com.example.model.isValidAdsBinding
+import com.example.model.isValidStickDoubleTapBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +28,11 @@ data class DPadDirectionState(
     val down: Boolean = false,
     val left: Boolean = false,
     val right: Boolean = false
+)
+
+data class StickDoubleTapBinding(
+    val button: ControlType,
+    val mode: StickDoubleTapMode = StickDoubleTapMode.PRESS_ONCE
 )
 
 enum class DriverCapabilityStatus(val title: String, val detail: String) {
@@ -65,6 +73,11 @@ class XInputControllerEngine(
     private val pressedControls = mutableSetOf<ControlType>()
     private val controlDragVectors = mutableMapOf<ControlType, Pair<Float, Float>>()
     private var adsBindings: Map<ControlType, ControlType> = emptyMap()
+    private val stickDoubleTapBindings = mutableMapOf<ControlType, StickDoubleTapBinding>()
+    private val toggledDoubleTapSticks = mutableSetOf<ControlType>()
+    private val heldDoubleTapSticks = mutableSetOf<ControlType>()
+    private val singleTapActiveSticks = mutableSetOf<ControlType>()
+    private val singleTapReleaseJobs = mutableMapOf<ControlType, Job>()
     private var triggerDragAimEnabled = true
     private var packetCounter = 0L
 
@@ -140,6 +153,73 @@ class XInputControllerEngine(
             if (adsBindings == safe) return
             adsBindings = safe
             publishLocked()
+        }
+    }
+
+    fun configureStickDoubleTapBindings(bindings: Map<ControlType, StickDoubleTapBinding?>) {
+        val safe = mutableMapOf<ControlType, StickDoubleTapBinding>()
+        bindings.forEach { (stick, binding) ->
+            if (isStickDoubleTapSource(stick) && isValidStickDoubleTapBinding(stick, binding?.button)) {
+                safe[stick] = binding!!
+            }
+        }
+        synchronized(lock) {
+            if (stickDoubleTapBindings == safe) return
+            val changed = (stickDoubleTapBindings.keys + safe.keys)
+                .filter { stickDoubleTapBindings[it] != safe[it] }
+            changed.forEach { stick ->
+                singleTapReleaseJobs.remove(stick)?.cancel()
+                singleTapActiveSticks.remove(stick)
+                heldDoubleTapSticks.remove(stick)
+                toggledDoubleTapSticks.remove(stick)
+            }
+            stickDoubleTapBindings.clear()
+            stickDoubleTapBindings.putAll(safe)
+            publishLocked()
+        }
+    }
+
+    /** Handles a double tap inside a stick area: press once, hold until thumb lift, or hold until next double tap. */
+    fun onStickDoubleTap(stick: ControlType) {
+        if (!isStickDoubleTapSource(stick)) return
+        synchronized(lock) {
+            val binding = stickDoubleTapBindings[stick] ?: return
+            when (binding.mode) {
+                StickDoubleTapMode.PRESS_ONCE -> {
+                    singleTapReleaseJobs.remove(stick)?.cancel()
+                    singleTapActiveSticks.add(stick)
+                    publishLocked()
+                    singleTapReleaseJobs[stick] = scope.launch {
+                        delay(STICK_DOUBLE_TAP_SINGLE_PRESS_MS)
+                        synchronized(lock) {
+                            singleTapReleaseJobs.remove(stick)
+                            if (singleTapActiveSticks.remove(stick)) {
+                                publishLocked()
+                            }
+                        }
+                    }
+                }
+                StickDoubleTapMode.HOLD_UNTIL_LIFT -> {
+                    heldDoubleTapSticks.add(stick)
+                    publishLocked()
+                }
+                StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP -> {
+                    if (!toggledDoubleTapSticks.remove(stick)) {
+                        toggledDoubleTapSticks.add(stick)
+                    }
+                    publishLocked()
+                }
+            }
+        }
+    }
+
+    /** Releases a hold-until-thumb-lifted double-tap button when the thumb leaves the stick area. */
+    fun onStickDoubleTapRelease(stick: ControlType) {
+        if (!isStickDoubleTapSource(stick)) return
+        synchronized(lock) {
+            if (heldDoubleTapSticks.remove(stick)) {
+                publishLocked()
+            }
         }
     }
 
@@ -251,6 +331,11 @@ class XInputControllerEngine(
             dpad = DPadDirectionState()
             pressedControls.clear()
             controlDragVectors.clear()
+            singleTapReleaseJobs.values.forEach { it.cancel() }
+            singleTapReleaseJobs.clear()
+            singleTapActiveSticks.clear()
+            heldDoubleTapSticks.clear()
+            toggledDoubleTapSticks.clear()
             sprintHoldJob?.cancel()
             sprintHoldJob = null
             sprintActive = false
@@ -344,6 +429,11 @@ class XInputControllerEngine(
                     adsActive = true
                 }
             }
+        }
+
+        val activeDoubleTapSticks = toggledDoubleTapSticks + heldDoubleTapSticks + singleTapActiveSticks
+        activeDoubleTapSticks.forEach { stick ->
+            stickDoubleTapBindings[stick]?.button?.let { heldControls.add(it) }
         }
 
         val combinedLX = (baseLX + adsLeftX).coerceIn(-1f, 1f)
@@ -487,6 +577,7 @@ class XInputControllerEngine(
         if (ltDown && (abs(ltLookDragX) > 0.02f || abs(ltLookDragY) > 0.02f)) sources += "LT+Drag Aim"
         if (rtDown && (abs(rtLookDragX) > 0.02f || abs(rtLookDragY) > 0.02f)) sources += "RT+Drag Aim"
         if (adsActive) sources += "ADS Binding"
+        if (activeDoubleTapSticks.any { stickDoubleTapBindings[it] != null }) sources += "Double Tap"
         if (sprintActive) sources += "Sprint Button"
 
         packetCounter += 1L
@@ -596,5 +687,6 @@ class XInputControllerEngine(
         const val SPRINT_HOLD_MS = 1500L
         const val ADS_STICK_SOURCE_THRESHOLD = 0.15f
         const val ADS_DPAD_DRAG_THRESHOLD = 0.35f
+        const val STICK_DOUBLE_TAP_SINGLE_PRESS_MS = 100L
     }
 }

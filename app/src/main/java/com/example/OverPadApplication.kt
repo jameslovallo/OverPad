@@ -14,6 +14,7 @@ import com.example.shizuku.PhysicalControllerMonitor
 import com.example.shizuku.PhysicalControllerState
 import com.example.shizuku.ShizukuBridgeManager
 import com.example.usage.ForegroundAppMonitor
+import com.example.xinput.StickDoubleTapBinding
 import com.example.xinput.XInputControllerEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -399,6 +400,15 @@ class OverPadApplication : Application() {
             xInputEngine.configureTriggerDragAim(next.activePreset.triggerDragAimEnabled)
             xInputEngine.configureAdsBindings(
                 next.activePreset.controls.associate { it.type to it.adsButton }
+            )
+            xInputEngine.configureStickDoubleTapBindings(
+                next.activePreset.controls
+                    .filter { com.example.model.isStickDoubleTapSource(it.type) }
+                    .associate { placement ->
+                        placement.type to placement.doubleTapButton?.let { button ->
+                            StickDoubleTapBinding(button = button, mode = placement.doubleTapMode)
+                        }
+                    }
             )
         }
     }

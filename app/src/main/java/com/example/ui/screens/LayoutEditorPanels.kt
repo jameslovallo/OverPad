@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GridOn
@@ -102,6 +103,8 @@ import com.example.model.GridSnapper
 import com.example.model.MAX_CONTROL_ICONS
 import com.example.model.PresetCategory
 import com.example.model.SPRINT_BUTTON_CONTROLS
+import com.example.model.STICK_DOUBLE_TAP_BUTTONS
+import com.example.model.StickDoubleTapMode
 import com.example.model.adsButtonOptionsFor
 import com.example.model.controlIconPair
 import com.example.model.toggleControlIconSelection
@@ -201,9 +204,13 @@ internal fun ControlInspectorPanel(
         val hasTriggerAimControls = selectedControl.supportsDragAim
         val isLeftStick = selectedControl == ControlType.LEFT_STICK
         val isDpad = selectedControl == ControlType.DPAD
+        val isStick = selectedControl == ControlType.LEFT_STICK || selectedControl == ControlType.RIGHT_STICK
         val showAdsButtonOption = selectedControl != ControlType.SETTINGS
         val showIconOption = !isDpad
+        val showDoubleTapOption = isStick
+        val showDoubleTapMode = showDoubleTapOption && selectedPlacement.doubleTapButton != null
         val adsOptions = remember(selectedControl) { adsButtonOptionsFor(selectedControl) }
+        val doubleTapOptions = remember { STICK_DOUBLE_TAP_BUTTONS }
         ExpressiveGroupedStack(singleCard = singleCard || separateBehaviorCard) {
             item(
                 isFirst = true,
@@ -213,7 +220,8 @@ internal fun ControlInspectorPanel(
                     !isLeftStick &&
                     !showAdsButtonOption &&
                     !showIconOption &&
-                    !isDpad,
+                    !isDpad &&
+                    !showDoubleTapOption,
                 cardLabel = if (separateBehaviorCard) "Appearance" else null
             ) {
                 ExpressiveSliderItem(
@@ -474,7 +482,7 @@ internal fun ControlInspectorPanel(
             if (showAdsButtonOption) {
                 item(
                     isFirst = false,
-                    isLast = !hasTriggerAimControls,
+                    isLast = !hasTriggerAimControls && !showDoubleTapOption,
                     startsNewGroup = separateBehaviorCard && !selectedControl.supportsToggle,
                     cardLabel = if (separateBehaviorCard && !selectedControl.supportsToggle) {
                         "Behavior"
@@ -494,6 +502,55 @@ internal fun ControlInspectorPanel(
                             )
                         },
                         tagPrefix = "trigger_ads_button"
+                    )
+                }
+            }
+
+            if (showDoubleTapOption) {
+                item(
+                    isFirst = false,
+                    isLast = !showDoubleTapMode && touchZoneTitle == null
+                ) {
+                    ButtonPickerDropdown(
+                        title = "Double-tap button",
+                        subtitle = "Press this button when the stick area is double-tapped",
+                        selected = selectedPlacement.doubleTapButton,
+                        options = doubleTapOptions,
+                        onSelect = { button ->
+                            onUpdatePreset(
+                                preset.updatePlacement(
+                                    selectedPlacement.copy(
+                                        doubleTapButton = button,
+                                        doubleTapMode = if (button == null) {
+                                            StickDoubleTapMode.PRESS_ONCE
+                                        } else {
+                                            selectedPlacement.doubleTapMode
+                                        }
+                                    )
+                                )
+                            )
+                        },
+                        tagPrefix = "stick_double_tap_button",
+                        contentDescription = "Select double-tap button"
+                    )
+                }
+            }
+
+            if (showDoubleTapMode) {
+                item(
+                    isFirst = false,
+                    isLast = touchZoneTitle == null
+                ) {
+                    DoubleTapModePicker(
+                        selected = selectedPlacement.doubleTapMode,
+                        onSelect = { mode ->
+                            onUpdatePreset(
+                                preset.updatePlacement(
+                                    selectedPlacement.copy(doubleTapMode = mode)
+                                )
+                            )
+                        },
+                        tagPrefix = "stick_double_tap_mode"
                     )
                 }
             }
@@ -781,6 +838,66 @@ private fun ButtonPickerDropdown(
                             "${tagPrefix}_option_${control.name.lowercase()}"
                         )
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoubleTapModePicker(
+    selected: StickDoubleTapMode,
+    onSelect: (StickDoubleTapMode) -> Unit,
+    tagPrefix: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Double-tap action",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        StickDoubleTapMode.entries.forEach { mode ->
+            val isSelected = mode == selected
+            Surface(
+                onClick = { onSelect(mode) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .testTag("${tagPrefix}_option_${mode.name.lowercase()}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

@@ -27,6 +27,33 @@ fun isValidAdsBinding(source: ControlType, target: ControlType?): Boolean =
         target in ADS_BINDABLE_CONTROLS &&
         target != source
 
+val STICK_DOUBLE_TAP_BUTTONS: List<ControlType> = listOf(
+    ControlType.BUTTON_A,
+    ControlType.BUTTON_B,
+    ControlType.BUTTON_X,
+    ControlType.BUTTON_Y,
+    ControlType.BUTTON_LB,
+    ControlType.BUTTON_RB,
+    ControlType.TRIGGER_LT,
+    ControlType.TRIGGER_RT,
+    ControlType.BUTTON_L3,
+    ControlType.BUTTON_R3,
+    ControlType.BUTTON_BACK,
+    ControlType.BUTTON_START
+)
+
+fun isStickDoubleTapSource(control: ControlType): Boolean =
+    control == ControlType.LEFT_STICK || control == ControlType.RIGHT_STICK
+
+fun isValidStickDoubleTapBinding(stick: ControlType, button: ControlType?): Boolean =
+    button != null && isStickDoubleTapSource(stick) && button in STICK_DOUBLE_TAP_BUTTONS
+
+enum class StickDoubleTapMode(val label: String) {
+    PRESS_ONCE("Press once"),
+    HOLD_UNTIL_LIFT("Hold until thumb lifted"),
+    HOLD_UNTIL_DOUBLE_TAP("Hold until double tap")
+}
+
 enum class ButtonShape(val label: String) {
     CIRCLE("Circle"),
     ROUNDED("Rounded"),

@@ -96,6 +96,9 @@ internal fun controlBorderColor(default: Color, flush: ControlEdgeFlush): Color 
 
 internal const val MAX_BUTTON_ICON_HEIGHT_FRACTION = 0.48f
 
+private const val DOUBLE_TAP_MAX_TAP_MS = 250L
+private const val DOUBLE_TAP_MAX_GAP_MS = 320L
+
 internal fun buttonIconSizeDp(
     buttonWidthDp: Float,
     buttonHeightDp: Float
@@ -188,7 +191,10 @@ fun GamepadControlNode(
                         }
                     },
                     grouped = flushEdges.grouped,
-                    onTouchDown = { performHaptic() }
+                    onTouchDown = { performHaptic() },
+                    doubleTapEnabled = placement.doubleTapButton != null,
+                    onDoubleTap = { engine?.onStickDoubleTap(type) },
+                    onDoubleTapRelease = { engine?.onStickDoubleTapRelease(type) }
                 )
             }
 
@@ -293,19 +299,27 @@ private fun ThumbstickWidget(
     icons: List<ControlIcon> = emptyList(),
     grouped: Boolean = false,
     onDeflect: (Float, Float) -> Unit,
-    onTouchDown: () -> Unit
+    onTouchDown: () -> Unit,
+    doubleTapEnabled: Boolean = false,
+    onDoubleTap: () -> Unit = {},
+    onDoubleTapRelease: () -> Unit = {}
 ) {
     var normX by remember { mutableFloatStateOf(0f) }
     var normY by remember { mutableFloatStateOf(0f) }
     var active by remember { mutableStateOf(false) }
 
     val density = LocalDensity.current
+    val tapSlopPx = with(density) { 16.dp.toPx() }
+    val doubleTapSlopPx = with(density) { 48.dp.toPx() }
     val scope = rememberCoroutineScope()
     val mouseFilter = remember { TouchMouseLookFilter() }
     val currentInvertY by rememberUpdatedState(invertY)
     val currentSensitivity by rememberUpdatedState(sensitivity)
     val currentAntiDeadzone by rememberUpdatedState(antiDeadzone)
     val currentOnDeflect by rememberUpdatedState(onDeflect)
+    val currentDoubleTapEnabled by rememberUpdatedState(doubleTapEnabled)
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
+    val currentOnDoubleTapRelease by rememberUpdatedState(onDoubleTapRelease)
 
     DisposableEffect(Unit) {
         onDispose {
@@ -320,6 +334,12 @@ private fun ThumbstickWidget(
                 var prevPos = Offset.Zero
                 var prevTimeMs = 0L
                 var vsyncJob: Job? = null
+                var downPosition = Offset.Zero
+                var downTimeMs = 0L
+                var movedPastTapSlop = false
+                var lastTapUpMs = 0L
+                var lastTapPosition = Offset.Zero
+                var doubleTapPointerId: PointerId? = null
 
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
@@ -328,6 +348,24 @@ private fun ThumbstickWidget(
                         if (down != null) {
                             activePointerId = down.id
                             active = true
+                            downPosition = down.position
+                            downTimeMs = down.uptimeMillis
+                            movedPastTapSlop = false
+                            if (currentDoubleTapEnabled) {
+                                val gapMs = down.uptimeMillis - lastTapUpMs
+                                val tapDistance = hypot(
+                                    down.position.x - lastTapPosition.x,
+                                    down.position.y - lastTapPosition.y
+                                )
+                                if (lastTapUpMs > 0L &&
+                                    gapMs <= DOUBLE_TAP_MAX_GAP_MS &&
+                                    tapDistance <= doubleTapSlopPx
+                                ) {
+                                    lastTapUpMs = 0L
+                                    doubleTapPointerId = down.id
+                                    currentOnDoubleTap()
+                                }
+                            }
                             onTouchDown()
                             if (mouseLookMode) {
                                 prevPos = down.position
@@ -378,6 +416,8 @@ private fun ThumbstickWidget(
                     } else {
                         val change = event.changes.firstOrNull { it.id == activePointerId }
                         if (change == null || !change.pressed) {
+                            val wasDoubleTapPointer = doubleTapPointerId != null &&
+                                doubleTapPointerId == activePointerId
                             activePointerId = null
                             vsyncJob?.cancel()
                             vsyncJob = null
@@ -386,8 +426,35 @@ private fun ThumbstickWidget(
                             normX = 0f
                             normY = 0f
                             currentOnDeflect(0f, 0f)
+                            if (wasDoubleTapPointer) {
+                                doubleTapPointerId = null
+                                currentOnDoubleTapRelease()
+                                lastTapUpMs = 0L
+                            } else if (change != null) {
+                                val isTap = !movedPastTapSlop &&
+                                    change.uptimeMillis - downTimeMs <= DOUBLE_TAP_MAX_TAP_MS &&
+                                    hypot(
+                                        change.position.x - downPosition.x,
+                                        change.position.y - downPosition.y
+                                    ) <= tapSlopPx
+                                if (currentDoubleTapEnabled && isTap) {
+                                    lastTapUpMs = change.uptimeMillis
+                                    lastTapPosition = change.position
+                                } else {
+                                    lastTapUpMs = 0L
+                                }
+                            } else {
+                                lastTapUpMs = 0L
+                            }
                             change?.consume()
                         } else {
+                            if (hypot(
+                                    change.position.x - downPosition.x,
+                                    change.position.y - downPosition.y
+                                ) > tapSlopPx
+                            ) {
+                                movedPastTapSlop = true
+                            }
                             if (mouseLookMode) {
                                 val deltaPx = change.position - prevPos
                                 prevPos = change.position

@@ -15,15 +15,21 @@ import com.example.model.ControlPlacement
 import com.example.model.ControlType
 import com.example.model.GridSnapper
 import com.example.model.PresetCategory
+import com.example.model.StickDoubleTapMode
 import com.example.shizuku.ShizukuConnectionStage
 import com.example.shizuku.ShizukuStatus
 import com.example.ui.gamepad.calculateControlIconStackLayout
 import com.example.ui.gamepad.hasCustomIcon
 import com.example.xinput.DPadDirectionState
+import com.example.xinput.StickDoubleTapBinding
 import com.example.xinput.XInputControllerEngine
 import com.example.xinput.XInputState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -311,6 +317,147 @@ class OverPadEngineTest {
         state = engine.state.value
         assertFalse(state.dpadDown)
         assertFalse(state.dpadRight)
+    }
+
+    @Test
+    fun stickDoubleTap_singleTapPressesBoundButtonThenReleases() {
+        val engine = XInputControllerEngine()
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.LEFT_STICK to StickDoubleTapBinding(
+                    ControlType.BUTTON_A,
+                    mode = StickDoubleTapMode.PRESS_ONCE
+                )
+            )
+        )
+
+        engine.onStickDoubleTap(ControlType.LEFT_STICK)
+        var state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_A) != 0)
+        assertTrue(state.isPressed(KeyEvent.KEYCODE_BUTTON_A))
+        assertTrue("Double Tap" in state.activeSources)
+
+        val released = runBlocking {
+            withTimeoutOrNull(2_000L) {
+                while (engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_A)) {
+                    delay(10L)
+                }
+                true
+            }
+        }
+        assertTrue("Single tap should release after a short press", released == true)
+        state = engine.state.value
+        assertTrue((state.buttonsMask and XInputState.XINPUT_GAMEPAD_A) == 0)
+    }
+
+    @Test
+    fun stickDoubleTap_holdUntilThumbLiftedReleasesOnThumbUp() {
+        val engine = XInputControllerEngine()
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.LEFT_STICK to StickDoubleTapBinding(
+                    ControlType.BUTTON_LB,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_LIFT
+                )
+            )
+        )
+
+        engine.onStickDoubleTap(ControlType.LEFT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_L1))
+
+        engine.onStickDoubleTapRelease(ControlType.LEFT_STICK)
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_L1))
+        assertTrue(engine.state.value.activeSources.isEmpty())
+    }
+
+    @Test
+    fun stickDoubleTap_holdUntilDoubleTapHoldsButtonUntilNextDoubleTap() {
+        val engine = XInputControllerEngine()
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.RIGHT_STICK to StickDoubleTapBinding(
+                    ControlType.BUTTON_Y,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                )
+            )
+        )
+
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
+
+        // Lifting the thumb does not release hold-until-double-tap mode.
+        engine.onStickDoubleTapRelease(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
+
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
+
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.RIGHT_STICK to StickDoubleTapBinding(
+                    ControlType.BUTTON_B,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+                )
+            )
+        )
+        var state = engine.state.value
+        assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_Y))
+        assertFalse(state.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+        engine.resetAll()
+        assertFalse(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        assertTrue(engine.state.value.isPressed(KeyEvent.KEYCODE_BUTTON_B))
+    }
+
+    @Test
+    fun stickDoubleTap_ignoresInvalidBindingsAndSanitizesPlacements() {
+        val engine = XInputControllerEngine()
+        engine.configureStickDoubleTapBindings(
+            mapOf(
+                ControlType.BUTTON_A to StickDoubleTapBinding(
+                    ControlType.BUTTON_B,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_LIFT
+                ),
+                ControlType.LEFT_STICK to StickDoubleTapBinding(
+                    ControlType.DPAD,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_LIFT
+                ),
+                ControlType.RIGHT_STICK to StickDoubleTapBinding(
+                    ControlType.SETTINGS,
+                    mode = StickDoubleTapMode.HOLD_UNTIL_LIFT
+                )
+            )
+        )
+        engine.onStickDoubleTap(ControlType.LEFT_STICK)
+        engine.onStickDoubleTap(ControlType.RIGHT_STICK)
+        engine.onStickDoubleTap(ControlType.BUTTON_A)
+        assertEquals(0, engine.state.value.buttonsMask)
+        assertTrue(engine.state.value.activeSources.isEmpty())
+
+        val normalizedValid = GridSnapper.normalizePlacement(
+            ControlPlacement(
+                type = ControlType.LEFT_STICK,
+                doubleTapButton = ControlType.BUTTON_A,
+                doubleTapMode = StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP
+            )
+        )
+        assertEquals(ControlType.BUTTON_A, normalizedValid.doubleTapButton)
+        assertEquals(StickDoubleTapMode.HOLD_UNTIL_DOUBLE_TAP, normalizedValid.doubleTapMode)
+
+        val normalizedButtonControl = GridSnapper.normalizePlacement(
+            ControlPlacement(
+                type = ControlType.BUTTON_A,
+                doubleTapButton = ControlType.BUTTON_B,
+                doubleTapMode = StickDoubleTapMode.HOLD_UNTIL_LIFT
+            )
+        )
+        assertNull(normalizedButtonControl.doubleTapButton)
+        assertEquals(StickDoubleTapMode.PRESS_ONCE, normalizedButtonControl.doubleTapMode)
     }
 
     @Test

@@ -134,6 +134,9 @@ data class ControlPlacement(
     val shape: ButtonShape? = null,
     val toggleable: Boolean = false,
     val adsButton: ControlType? = null,
+    // Button pressed when this stick area is double-tapped, and how long it stays pressed.
+    val doubleTapButton: ControlType? = null,
+    val doubleTapMode: StickDoubleTapMode = StickDoubleTapMode.PRESS_ONCE,
     val icon: ControlIcon? = null,
     val icon2: ControlIcon? = null,
     val icon3: ControlIcon? = null,
@@ -362,10 +365,15 @@ object GridSnapper {
     fun normalizePlacement(placement: ControlPlacement): ControlPlacement {
         val sized = placement.copy(scale = snapScale(placement.scale))
         val centerX = sized.anchorCenterX
+        val doubleTapButton = sized.doubleTapButton?.takeIf {
+            isValidStickDoubleTapBinding(sized.type, it)
+        }
         return sized.copy(
             anchorRight = if (centerX) false else sized.anchorRight,
             xSteps = if (centerX) sized.xSteps else sized.xSteps.coerceAtLeast(0),
-            bottomSteps = sized.bottomSteps.coerceAtLeast(0)
+            bottomSteps = sized.bottomSteps.coerceAtLeast(0),
+            doubleTapButton = doubleTapButton,
+            doubleTapMode = if (doubleTapButton != null) sized.doubleTapMode else StickDoubleTapMode.PRESS_ONCE
         )
     }
 
