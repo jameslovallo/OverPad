@@ -504,6 +504,8 @@ private fun SplitViewOverlaySurface(
                                 hapticsEnabled = userSettings.hapticFeedbackEnabled,
                                 antiDeadzone = userSettings.fpsAntiDeadzone,
                                 renderScale = canvasScale,
+                                renderWidthDp = (bounds.width / density.density).dp,
+                                renderHeightDp = (bounds.height / density.density).dp,
                                 flushEdges = ControlEdgeFlush.between(
                                     bounds = bounds,
                                     canvasWidthPx = widthPx,

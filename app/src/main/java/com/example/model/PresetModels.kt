@@ -216,11 +216,13 @@ data class ControlPlacement(
             rightGrid = leftEdge + widthSteps * stepPx
         }
 
-        // One vertical grid runs from the bottom edge across the whole screen. The top edge
-        // may have a remainder smaller than one step, but there is no separate center grid.
+        // One vertical grid runs from the bottom edge across the whole screen. A control on
+        // the top grid row shrinks or grows to reach the top edge, even when the screen
+        // height leaves a remainder smaller than one grid step. There is no center grid.
         val safeBottom = bottomSteps.coerceIn(0, maxVerticalSteps)
         val bottomEdge = canvasHeightPx - safeBottom * stepPx
-        val topGrid = bottomEdge - heightSteps * stepPx
+        val dockedToTop = safeBottom >= maxVerticalSteps
+        val topGrid = if (dockedToTop) 0f else bottomEdge - heightSteps * stepPx
         val bottomGrid = bottomEdge
 
         val left = leftGrid.roundToInt().coerceIn(0, maxLeft.roundToInt())

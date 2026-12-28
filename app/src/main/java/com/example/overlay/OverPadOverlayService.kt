@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ServiceCompat
 import androidx.core.view.ViewCompat
 import com.example.OverPadApplication
@@ -598,6 +599,8 @@ class OverPadOverlayService : Service() {
                         hapticsEnabled = settings?.hapticFeedbackEnabled ?: true,
                         antiDeadzone = settings?.fpsAntiDeadzone
                             ?: com.example.xinput.TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
+                        renderWidthDp = (widthPx / density).dp,
+                        renderHeightDp = (heightPx / density).dp,
                         flushEdges = flushEdges,
                         onSettingsClick = if (placement.type == ControlType.SETTINGS) {
                             {

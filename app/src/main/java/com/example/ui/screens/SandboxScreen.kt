@@ -301,6 +301,8 @@ fun SandboxScreen(
                                     hapticsEnabled = hapticsEnabled,
                                     antiDeadzone = antiDeadzone,
                                     renderScale = canvasScale,
+                                    renderWidthDp = (bounds.width / density.density).dp,
+                                    renderHeightDp = (bounds.height / density.density).dp,
                                     flushEdges = ControlEdgeFlush.between(
                                         bounds = bounds,
                                         canvasWidthPx = widthPx,

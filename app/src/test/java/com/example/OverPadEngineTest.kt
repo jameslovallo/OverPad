@@ -1020,7 +1020,8 @@ class OverPadEngineTest {
             bottomSteps = 10
         )
         // Density 2 -> 16px steps; a 48dp control is 96px. On a 1010px tall canvas the one
-        // bottom-anchored vertical grid reaches every row, including the top edge region.
+        // bottom-anchored vertical grid reaches every row. The top row grows by the 2px
+        // remainder so the control reaches the top edge while its bottom stays on the grid.
         val topDocked = com.example.ui.gamepad.ControlDragHelper.computeDraggedPlacement(
             start = start,
             totalDeltaXPx = 0f,
@@ -1031,8 +1032,13 @@ class OverPadEngineTest {
         )
         assertEquals(57, topDocked.bottomSteps)
         val topBounds = topDocked.resolveBoundsPx(2000f, 1010f, 2f)
-        assertEquals(2, topBounds.top)
+        assertEquals(0, topBounds.top)
+        assertEquals(98, topBounds.height)
         assertEquals(0, (1010 - (topBounds.top + topBounds.height)) % 16)
+        // A control one row below the top edge keeps its full grid-aligned height.
+        val belowTopBounds = topDocked.copy(bottomSteps = 56).resolveBoundsPx(2000f, 1010f, 2f)
+        assertEquals(18, belowTopBounds.top)
+        assertEquals(96, belowTopBounds.height)
 
         // A neighbor stacked above a row near the vertical center stays on the same grid.
         val centerRow = start.copy(bottomSteps = 28)

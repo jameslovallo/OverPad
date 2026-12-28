@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ButtonShape
@@ -189,6 +190,8 @@ fun GamepadControlNode(
     hapticsEnabled: Boolean = true,
     antiDeadzone: Float = TouchMouseLookFilter.DEFAULT_ANTI_DEADZONE,
     renderScale: Float = 1f,
+    renderWidthDp: Dp = (placement.effectiveWidthDp() * renderScale).dp,
+    renderHeightDp: Dp = (placement.effectiveHeightDp() * renderScale).dp,
     flushEdges: ControlEdgeFlush = ControlEdgeFlush.NONE,
     onSettingsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -200,8 +203,6 @@ fun GamepadControlNode(
             target == ControlType.RIGHT_STICK ||
             target == ControlType.DPAD
     }
-    val widthDp = (placement.effectiveWidthDp() * renderScale).dp
-    val heightDp = (placement.effectiveHeightDp() * renderScale).dp
     val resolvedShape = placement.resolvedShape()
     val isToggleable = placement.toggleable && type.supportsToggle
     val view = LocalView.current
@@ -235,7 +236,7 @@ fun GamepadControlNode(
 
     Box(
         modifier = modifier
-            .size(width = widthDp, height = heightDp)
+            .size(width = renderWidthDp, height = renderHeightDp)
             .alpha(if (placement.visible) preset.opacity else 0.25f)
             .then(selectionModifier)
             .semantics { contentDescription = type.displayName },
